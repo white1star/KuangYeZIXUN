@@ -248,3 +248,39 @@ def test_noise_words_cover_social_homonyms():
     assert is_noise("苹果分选机让果子排队上市")
     assert is_noise("再生铝破碎分选生产线")
     assert not is_noise("XRT 智能干选机分选铜矿石")
+
+
+def test_clean_title_strips_serial_and_time_prefixes():
+    from crawler.hot.keywords import clean_title
+
+    assert clean_title("133、尾矿库堆积坝坡越缓越好吗") == "尾矿库堆积坝坡越缓越好吗"
+    assert clean_title("00:41专为矿石分选定制的全能选手") == "专为矿石分选定制的全能选手"
+    assert clean_title("07:27西方一年炼出62吨黄金") == "西方一年炼出62吨黄金"
+    # 记者署名不能留在标题尾巴上
+    assert "记者" not in clean_title(
+        "废土尾矿点石成金成为光伏云石幕。（记者：甘智锐）")
+
+
+def test_noise_words_cover_jobs_ads_and_car_xrt():
+    from crawler.hot.keywords import is_noise
+
+    assert is_noise("本人专承包铁矿、石子厂、干选、水选，机制砂生产，可包人工")
+    assert is_noise("（第一人称驾驶）2025现代艾尼氪5 XRT")
+    assert is_noise("哪家除铁器磁选机效果好？昌盛磁电全面解析")
+    assert is_noise("媒体聚焦丨豫地科技集团煤矸石高值化利用取得新突破")
+    # 真正的选矿讨论不能误伤
+    assert not is_noise("智能干选机在铜矿尾矿项目投产")
+    assert not is_noise("低品位金矿预选富集工艺，XRT识别抛废")
+
+
+def test_heat_key_ranks_by_normalized_score_not_raw_count():
+    from site_build.hot.data import _heat_key
+
+    # 贴吧 1 条回复的招聘帖 vs 抖音 6647 赞的爆款：归一化分数才是主键
+    junk = {"heat_score": 72, "raw_heat": 1}
+    hit = {"heat_score": 75, "raw_heat": 6647}
+    assert _heat_key(hit) > _heat_key(junk)
+    # raw 只作同分次要键
+    a = {"heat_score": 80, "raw_heat": 100}
+    b = {"heat_score": 80, "raw_heat": 50}
+    assert _heat_key(a) > _heat_key(b)

@@ -2,10 +2,12 @@ import json
 from datetime import datetime, timedelta
 
 from crawler import store
+from crawler.copy.lead import TYPE_LABELS, assess
 from site_build.search import province_of
 
 SUMMARY_CHARS = 60
 SERIES_DAYS = 90
+LIST_DAYS = 7
 
 
 def _decode(value, fallback):
@@ -101,6 +103,233 @@ def marketing_stats(conn) -> dict:
     return {"today": int(today), "total": int(total)}
 
 
+COPY_PLATFORM_LABELS = {
+    "douyin": "抖音",
+    "sph": "视频号",
+    "bilibili": "B站",
+    "bilibili_search": "B站",
+    "weibo": "微博",
+    "zhihu": "知乎",
+    "wechat": "公众号",
+    "toutiao": "头条",
+    "baidu_news": "百度",
+    "competitor": "竞品",
+}
+
+COPY_METRIC_LABELS = {
+    "douyin": (("liked", "赞"), ("comment", "评"), ("share", "转"), ("collect", "藏")),
+    "sph": (("like", "赞"), ("fav", "藏"), ("forward", "转"), ("comment", "评")),
+    "weibo": (("liked", "赞"), ("comment", "评"), ("shared", "转")),
+    "zhihu": (("voteup", "赞同"), ("comment", "评")),
+    "bilibili": (("view", "播放"), ("like", "赞"), ("coin", "币"), ("fav", "藏"),
+                 ("reply", "评"), ("share", "转")),
+    "bilibili_search": (("view", "播放"), ("like", "赞"), ("coin", "币"), ("fav", "藏"),
+                        ("reply", "评"), ("share", "转")),
+}
+
+COPY_HEAT_TIERS = ((90, "爆款", "hot"), (75, "高热", "warm"), (55, "升温", "up"), (0, "常规", "base"))
+
+
+def _fmt_count(value) -> str:
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return str(value or "")
+    if num >= 100000000:
+        text = f"{num / 100000000:.1f}".rstrip("0").rstrip(".")
+        return text + "亿"
+    if num >= 10000:
+        text = f"{num / 10000:.1f}".rstrip("0").rstrip(".")
+        return text + "万"
+    return f"{int(num):,}" if num.is_integer() else f"{num:.1f}"
+
+
+def _metric_text(platform: str, metrics: dict) -> str:
+    labels = COPY_METRIC_LABELS.get(platform) or (("raw_heat", "热度"), ("hot_score", "站内热度"))
+    parts = []
+    for key, label in labels:
+        value = metrics.get(key)
+        if value in (None, ""):
+            continue
+        parts.append(f"{label} {_fmt_count(value)}")
+    return " · ".join(parts)
+
+
+def _heat_tier(score) -> str:
+    score = int(score or 0)
+    for threshold, label, _key in COPY_HEAT_TIERS:
+        if score >= threshold:
+            return label
+    return "常规"
+
+
+def _heat_key(score) -> str:
+    score = int(score or 0)
+    for threshold, _label, key in COPY_HEAT_TIERS:
+        if score >= threshold:
+            return key
+    return "base"
+
+
+def _copy_row(row) -> dict:
+    try:
+        metrics = json.loads(row["metrics"] or "{}")
+    except (TypeError, ValueError):
+        metrics = {}
+    if not isinstance(metrics, dict):
+        metrics = {}
+    try:
+        tags = json.loads(row["tags"] or "[]")
+    except (TypeError, ValueError):
+        tags = []
+    platform = row["platform"] or ""
+    title = (row["title"] or "").strip()
+    body = (row["body"] or "").strip()
+    body_kind = (row["body_kind"] or "").strip()
+    is_own = bool(row["is_own"])
+    has_heat = float(row["rank_score"] or 0) > 0
+    lead = assess(title, body, has_heat)
+    return {
+        "id": row["id"],
+        "key": f"{platform}:{row['external_id'] or row['id']}",
+        "platform": platform,
+        "platform_label": COPY_PLATFORM_LABELS.get(platform, platform or "其他"),
+        "account": (row["account"] or "").strip(),
+        "title": title,
+        "excerpt": (row["excerpt"] or "").strip(),
+        "body": body,
+        "body_kind": body_kind,
+        "url": (row["url"] or "").strip(),
+        "cover_url": (row["cover_url"] or "").strip(),
+        "published_at": (row["published_at"] or "").strip(),
+        "heat_score": int(row["heat_score"] or 0),
+        "heat_tier": _heat_tier(row["heat_score"]),
+        "heat_key": _heat_key(row["heat_score"]),
+        "rank_score": float(row["rank_score"] or 0),
+        "platform_rank": row["platform_rank"],
+        "platform_total": row["platform_total"],
+        "metric_text": _metric_text(platform, metrics),
+        "tags": tags if isinstance(tags, list) else [],
+        "source_keyword": (row["source_keyword"] or "").strip(),
+        "is_own": is_own,
+        "lead_score": 0.0 if is_own else lead["lead_score"],
+        "content_type": "own" if is_own else lead["content_type"],
+        "content_type_label": "自有文案" if is_own else lead["content_type_label"],
+        "ore_scope": "" if is_own else lead["ore_scope"],
+        "ores": [] if is_own else lead["ores"],
+        "lead_signals": [] if is_own else lead["lead_signals"],
+        "is_lead": False if is_own else bool(lead["is_lead"]),
+        "is_vertical": False if is_own else bool(lead["is_vertical"]),
+        "is_short": body_kind == "caption",
+    }
+
+
+def _copy_rows(conn, sql, params=()) -> list:
+    return [_copy_row(row) for row in conn.execute(sql, params).fetchall()]
+
+
+COPY_USABLE_WHERE = (
+    "COALESCE(is_own,0)=1 OR (body_kind<>'caption' AND length(COALESCE(body,''))>=60)"
+)
+COPY_RANK_WHERE = (
+    "is_own=0 AND COALESCE(rank_score,0)>0 AND body_kind<>'caption' "
+    "AND length(COALESCE(body,''))>=60"
+)
+
+
+def load_copy_rank(conn, limit=300, days=365) -> list:
+    """公开页：选矿设备赛道的厂家营销文案，只取最近 N 天、按热度降序。"""
+    cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
+    rows = _copy_rows(
+        conn,
+        "SELECT * FROM copy_items WHERE is_own=0 "
+        "AND body_kind<>'caption' AND length(COALESCE(body,''))>=60 "
+        "AND COALESCE(NULLIF(published_at,''), fetched_at) >= ? "
+        "ORDER BY COALESCE(rank_score,0) DESC, heat_score DESC, "
+        "COALESCE(NULLIF(published_at,''), fetched_at) DESC, id DESC",
+        (cutoff,),
+    )
+    items = [row for row in rows if row["is_vertical"]]
+    return items[:int(limit)]
+
+
+def load_copy_internal(conn, limit=600) -> list:
+    """内部全文页：保留原文案正文，不对外构建。"""
+    return _copy_rows(
+        conn,
+        f"SELECT * FROM copy_items WHERE COALESCE(body,'')<>'' AND ({COPY_USABLE_WHERE}) "
+        "ORDER BY COALESCE(rank_score,0) DESC, COALESCE(NULLIF(published_at,''), fetched_at) DESC, "
+        "id DESC LIMIT ?",
+        (int(limit),),
+    )
+
+
+def load_copy_leads(conn, limit=2000) -> list:
+    """获客可用：金属矿 + 光电/XRT/智能干选 + 有案例/痛点/指南的条目。
+
+    不要求有互动热度：获客看的是内容能不能用，热度只作次级排序。
+    """
+    rows = _copy_rows(
+        conn,
+        "SELECT * FROM copy_items WHERE is_own=0 "
+        "ORDER BY rank_score DESC, id DESC LIMIT ?",
+        (int(limit),),
+    )
+    items = [item for item in rows if item["is_lead"]]
+    items.sort(key=lambda item: (-item["lead_score"], -item["heat_score"]))
+    return items
+
+
+def lead_stats(items) -> dict:
+    type_order = ["客户案例", "痛点钩子", "选型指南"]
+    type_counts = {}
+    ore_counts = {}
+    for item in items:
+        label = item["content_type_label"]
+        type_counts[label] = type_counts.get(label, 0) + 1
+        for ore in item["ores"]:
+            ore_counts[ore] = ore_counts.get(ore, 0) + 1
+    return {
+        "count": len(items),
+        "types": [{"label": label, "count": type_counts[label]}
+                  for label in type_order if type_counts.get(label)],
+        "ores": [{"label": label, "count": count}
+                 for label, count in sorted(ore_counts.items(), key=lambda pair: (-pair[1], pair[0]))],
+    }
+
+
+def copy_platform_counts(items) -> list:
+    counts: dict = {}
+    for item in items:
+        counts[item["platform"]] = counts.get(item["platform"], 0) + 1
+    return [
+        {"key": key, "label": COPY_PLATFORM_LABELS.get(key, key), "count": count}
+        for key, count in sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
+    ]
+
+
+def copy_rank_stats(conn) -> dict:
+    day = datetime.now().strftime("%Y-%m-%d")
+    usable = COPY_RANK_WHERE
+    row = conn.execute(
+        "SELECT COUNT(*) total, "
+        f"SUM(CASE WHEN {usable} THEN 1 ELSE 0 END) ranked, "
+        "SUM(CASE WHEN is_own=1 THEN 1 ELSE 0 END) own, "
+        "SUM(CASE WHEN fetched_at LIKE ? THEN 1 ELSE 0 END) today, "
+        "MAX(fetched_at) updated "
+        "FROM copy_items", (day + "%",)).fetchone()
+    platforms = conn.execute(
+        f"SELECT COUNT(DISTINCT platform) c FROM copy_items WHERE {usable}").fetchone()["c"]
+    return {
+        "total": int(row["total"] or 0),
+        "ranked": int(row["ranked"] or 0),
+        "own": int(row["own"] or 0),
+        "today": int(row["today"] or 0),
+        "platforms": int(platforms or 0),
+        "updated": (row["updated"] or "")[:16],
+    }
+
+
 def today_stats(conn) -> dict:
     day = datetime.now().strftime("%Y-%m-%d")
     rows = conn.execute(
@@ -138,14 +367,6 @@ def policy_meta(articles) -> dict:
     return {"sources": sorted(names), "regions": sorted(regions)}
 
 
-def _carry_forward(rows, today):
-    # 休市/上游未发布日（周末、节假日）把最后报价带到今天：价不变、日期跟到今天，
-    # 与指数类源"抓取日盖戳"口径一致。数据层不造假，告警仍按真实报价日判陈旧。
-    if rows and rows[-1][0] < today:
-        rows = rows + [[today, rows[-1][1], rows[-1][2]]]
-    return rows
-
-
 def _change_pct(row) -> float:
     if row["change_pct"] is not None:
         return float(row["change_pct"])
@@ -154,18 +375,6 @@ def _change_pct(row) -> float:
     if change is not None and value is not None and (value - change) > 0:
         return round(change / (value - change) * 100, 2)
     return None
-
-
-# 主市场优先顺序：同品种多市场时，"全国/主市场"那条线才是默认展示的代表
-MAIN_MARKET_ORDER = ("长江现货", "长江综合", "长江有色", "无锡现货", "上海地区",
-                     "佛山现货", "广东现货", "国内市场", "全国")
-
-
-def _market_rank(market: str) -> int:
-    try:
-        return MAIN_MARKET_ORDER.index(market)
-    except ValueError:
-        return len(MAIN_MARKET_ORDER)
 
 
 SPREAD_MAX_RATIO = 1.5
@@ -214,6 +423,7 @@ def _series(conn, cutoff) -> dict:
 def prices_payload(conn, days=SERIES_DAYS) -> dict:
     today = datetime.now().strftime("%Y-%m-%d")
     cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
+    list_cutoff = (datetime.now() - timedelta(days=LIST_DAYS - 1)).strftime("%Y-%m-%d")
     groups = _series(conn, cutoff)
 
     type_map: dict = {}
@@ -236,20 +446,40 @@ def prices_payload(conn, days=SERIES_DAYS) -> dict:
             "market": market,
             "spec": spec,
             "label": label + (f" {short_spec}" if spec else ""),
-            "points": _carry_forward([list(p) for p in points], today),
+            "points": [list(p) for p in points],
         })
 
-    # 每种口径挑一条主线（主市场优先），供"全部类型"视图使用
+    # 主曲线必须和下方「最新报价」表同口径——用户就是拿两者对比的。
+    # 旧逻辑按硬编码市场名排序（"全国"在主市场表、"江苏有色"不在），会把日报里
+    # 一条陈旧的"全国 102722 元/吨（无规格）"选成默认线，而报价表显示的是长江
+    # 有色 20% ~3 万，于是"曲线和报价对不上"。这里改为直接取最新报价的口径。
+    auth_rows = conn.execute(
+        "SELECT p.commodity, p.price_type, p.market, p.spec FROM prices p JOIN "
+        "(SELECT id, ROW_NUMBER() OVER (PARTITION BY commodity, price_type, market, spec "
+        "ORDER BY price_date DESC, fetched_at DESC, id DESC) rn FROM prices) r "
+        "ON r.id=p.id WHERE r.rn=1 AND p.price_date>=? "
+        "ORDER BY p.price_date DESC, p.commodity, p.market", (list_cutoff,)).fetchall()
+    authoritative = {}
+    for r in auth_rows:
+        authoritative.setdefault(
+            (r["commodity"], r["price_type"]), (r["market"], r["spec"]))
+
     for commodity, entries in series.items():
-        by_type: dict = {}
+        has_main = False
         for entry in entries:
-            current = by_type.get(entry["price_type"])
-            rank = (_market_rank(entry["market"]), -len(entry["points"]))
-            if current is None or rank < current[0]:
-                by_type[entry["price_type"]] = (rank, entry)
-        mains = {t: e[1]["key"] for t, e in by_type.items()}
-        for entry in entries:
-            entry["main"] = mains.get(entry["price_type"]) == entry["key"]
+            auth = authoritative.get((commodity, entry["price_type"]))
+            entry["main"] = bool(auth and (entry["market"], entry["spec"]) == auth)
+            has_main = has_main or entry["main"]
+        if not has_main:
+            # 该品种在报价窗口内没有有效报价：兜底选数据点最多、日期最新的线，
+            # 并排除"全国+无规格+非元计价"这类日报混进来的脏线。
+            def _rank(e):
+                last = e["points"][-1] if e["points"] else []
+                unit = last[2] if len(last) >= 3 else ""
+                dirty = (e["market"] == "全国" and not e["spec"]
+                         and unit not in ("元/吨", "元/克"))
+                return (not dirty, len(e["points"]), last[0] if last else "")
+            max(entries, key=_rank)["main"] = True
 
     latest = []
     rows = conn.execute(
@@ -261,8 +491,9 @@ def prices_payload(conn, days=SERIES_DAYS) -> dict:
         "ORDER BY p.price_date DESC, p.commodity, p.market").fetchall()
     for row in rows:
         quote_date = row["price_date"]
+        if not quote_date or quote_date < list_cutoff:
+            continue
         carried = bool(quote_date and quote_date < today)
-        price_date = today if carried else quote_date
         latest.append({
             "commodity": row["commodity"],
             "price_type": row["price_type"],
@@ -276,7 +507,7 @@ def prices_payload(conn, days=SERIES_DAYS) -> dict:
             "change": row["change"],
             "change_pct": row["change_pct"],
             "pct": _change_pct(row),
-            "price_date": price_date,
+            "price_date": quote_date,
             "quote_date": quote_date,
             "carried": carried,
             "source": row["source_name"] or row["source_key"] or "",

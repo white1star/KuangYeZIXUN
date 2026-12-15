@@ -83,6 +83,15 @@ def _json_text(payload) -> str:
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
 
+def _remove_legacy_outputs(out: Path) -> None:
+    """清理已下线模块的旧产物：文案页与独立热榜子站目录。"""
+    shutil.rmtree(out / "hot", ignore_errors=True)
+    for name in ("copy.html", "copy_internal.html", "classic.html"):
+        legacy = out / name
+        if legacy.exists():
+            legacy.unlink()
+
+
 def build(db_path=None, out_dir=None, vendor_path=None, feedback_email=None) -> dict:
     db_file = Path(db_path) if db_path else DEFAULT_DB
     out = Path(out_dir) if out_dir else DEFAULT_OUT
@@ -104,9 +113,7 @@ def build(db_path=None, out_dir=None, vendor_path=None, feedback_email=None) -> 
         prices = data.prices_payload(conn)
         prices["search"] = search.search_payload(prices)
         policy_meta = data.policy_meta(articles)
-        copies = data.load_marketing_copies(conn)
-        copy_stats = data.marketing_stats(conn)
-        hot_result = hot_builder.build(conn, out / "hot", articles, prices, build_time)
+        hot_result = hot_builder.build(conn, articles, prices, build_time)
     finally:
         conn.close()
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(TEMPLATES_DIR)),
@@ -116,6 +123,7 @@ def build(db_path=None, out_dir=None, vendor_path=None, feedback_email=None) -> 
     env.filters["hhmm"] = lambda v: (v or "")[11:16]
     news_articles = [a for a in articles if a["board"] == "news"]
     policy_articles = [a for a in articles if a["board"] == "policy"]
+    hot_payload = hot_result["payload"]
     base = {
         "build_time": build_time,
         "feedback_email": feedback_email,
@@ -125,9 +133,9 @@ def build(db_path=None, out_dir=None, vendor_path=None, feedback_email=None) -> 
         "index.html": env.get_template("index.html").render(
             **base, page="index", stats=stats, sources_ok=sources_ok, sources_total=sources_total,
             last_fetch=last_fetch, commodity_count=len(prices["commodities"]), hot_words=HOT_WORDS,
-            copy_stats=copy_stats),
-        "copy.html": env.get_template("copy.html").render(
-            **base, page="copy", copies=copies, copy_stats=copy_stats),
+            hot_stats=hot_payload["stats"]),
+        "hot.html": env.get_template("hot.html").render(
+            **{**base, **hot_payload, "page": "hot"}),
         "news.html": env.get_template("news.html").render(
             **base, page="news", articles=news_articles[:NEWS_INITIAL],
             tabs=list(NEWS_TABS.keys())),
@@ -142,6 +150,7 @@ def build(db_path=None, out_dir=None, vendor_path=None, feedback_email=None) -> 
             markets=prices["markets"]),
         "search.html": env.get_template("search.html").render(**base, page="search"),
     }
+    _remove_legacy_outputs(out)
     sizes = {}
     for name, html in pages.items():
         sizes[name] = _write(out / name, html)
@@ -161,7 +170,7 @@ def build(db_path=None, out_dir=None, vendor_path=None, feedback_email=None) -> 
     vendor_target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(vendor, vendor_target)
     sizes["vendor/echarts.min.js"] = vendor_target.stat().st_size
-    sizes.update(hot_result["sizes"])
+    sizes.update(hot_builder.copy_assets(out))
     return {
         "out_dir": str(out),
         "built_at": build_time,
@@ -171,7 +180,6 @@ def build(db_path=None, out_dir=None, vendor_path=None, feedback_email=None) -> 
                    "policy": len(policy_articles),
                    "prices": len(prices["latest"]),
                    "commodities": len(prices["commodities"]),
-                   "copies": len(copies),
                    "hot": hot_result["counts"]},
     }
 
@@ -183,9 +191,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     result = build(db_path=args.db, out_dir=args.out)
     print(f"静态站构建完成：{result['out_dir']}（{result['built_at']}）")
-    print("文章 {} 篇（新闻 {}，政策 {}），品种 {} 个，报价行 {} 条，文案 {} 条".format(
+    print("文章 {} 篇（新闻 {}，政策 {}），品种 {} 个，报价行 {} 条".format(
         result["counts"]["articles"], result["counts"]["news"], result["counts"]["policy"],
-        result["counts"]["commodities"], result["counts"]["prices"], result["counts"]["copies"]))
+        result["counts"]["commodities"], result["counts"]["prices"]))
     hot = result["counts"]["hot"]
     print("热榜：热议 {} 条，微信 {}，百度资讯 {}，社交 {}，B站 {}，行业 {}，矿价 {} 条".format(
         hot["top10"], hot["wechat"], hot["baidu_news"], hot["social"],

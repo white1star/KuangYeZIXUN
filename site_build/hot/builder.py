@@ -1,55 +1,40 @@
-"""选矿热榜静态页构建。"""
-import json
+"""选矿热榜模块构建：组装数据并复制模块静态资源。
+
+页面模板是 site_build/templates/hot.html（继承资讯站 base.html），
+由主构建器 site_build/builder.py 统一渲染到 dist/hot.html。
+"""
 import shutil
 from pathlib import Path
-
-import jinja2
 
 from site_build.hot import data
 
 HERE = Path(__file__).resolve().parent
-TEMPLATES_DIR = HERE / "templates"
 STATIC_DIR = HERE / "static"
+ASSETS = ("hot.css", "hot.js")
 
 
-def _write(path: Path, text: str) -> int:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="\n")
-    return path.stat().st_size
-
-
-def _json_text(payload) -> str:
-    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-
-
-def build(conn, out_dir, articles: list, prices: dict, build_time: str) -> dict:
-    out = Path(out_dir)
+def build(conn, articles: list, prices: dict, build_time: str) -> dict:
+    """在数据库连接关闭前调用，返回页面渲染 payload 与统计。"""
     payload = data.build_payload(conn, articles, prices, build_time)
     payload["cache_bust"] = build_time.replace(" ", "").replace(":", "")
-    env = jinja2.Environment(
-        loader=jinja2.FileSystemLoader(str(TEMPLATES_DIR)),
-        autoescape=True, trim_blocks=True, lstrip_blocks=True,
-    )
-    html = env.get_template("hot.html").render(**payload)
-    grid_html = env.get_template("grid.html").render(**payload)
+    counts = {
+        "top10": len(payload["top10"]),
+        "wechat": len(payload["wechat"]),
+        "baidu_news": len(payload["baidu_news"]),
+        "social": len(payload["social"]),
+        "bilibili": len(payload["bilibili"]),
+        "industry": len(payload["industry"]),
+        "prices": len(payload["prices"]),
+    }
+    return {"payload": payload, "counts": counts}
 
-    sizes = {"index.html": _write(out / "index.html", grid_html),
-             "classic.html": _write(out / "classic.html", html)}
-    for name in ("hot.css", "hot.js", "grid.css", "grid.js"):
+
+def copy_assets(out_dir) -> dict:
+    out = Path(out_dir)
+    sizes = {}
+    for name in ASSETS:
         target = out / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(STATIC_DIR / name, target)
         sizes[name] = target.stat().st_size
-    sizes["hot.json"] = _write(out / "hot.json", _json_text(payload))
-    return {
-        "sizes": sizes,
-        "counts": {
-            "top10": len(payload["top10"]),
-            "wechat": len(payload["wechat"]),
-            "baidu_news": len(payload["baidu_news"]),
-            "social": len(payload["social"]),
-            "bilibili": len(payload["bilibili"]),
-            "industry": len(payload["industry"]),
-            "prices": len(payload["prices"]),
-        },
-    }
+    return sizes

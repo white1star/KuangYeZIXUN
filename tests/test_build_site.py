@@ -4,8 +4,8 @@ from datetime import datetime, timedelta
 from crawler import store
 from site_build.builder import build
 
-PAGES = ["index.html", "news.html", "policy.html", "prices.html", "search.html", "copy.html"]
-ASSETS = ["style.css", "app.js", "vendor/echarts.min.js"]
+PAGES = ["index.html", "news.html", "policy.html", "prices.html", "search.html", "hot.html"]
+ASSETS = ["style.css", "hot.css", "hot.js", "app.js", "vendor/echarts.min.js"]
 
 
 def seed(db):
@@ -51,10 +51,13 @@ def test_build_outputs_complete(tmp_path):
     for name in PAGES + ASSETS + ["search.json", "prices.json"]:
         assert (out / name).exists(), name
     assert result["counts"]["articles"] == 2
-    assert result["counts"]["copies"] == 1
+    assert "hot" in result["counts"]
     assert result["files"]["search.json"] > 0
     assert result["files"]["prices.json"] > 0
-    assert result["files"]["copy.html"] > 0
+    assert result["files"]["hot.html"] > 0
+    assert not (out / "copy.html").exists()
+    assert not (out / "copy_internal.html").exists()
+    assert not (out / "hot").exists()
 
 
 def test_pages_use_relative_assets(tmp_path):
@@ -64,12 +67,17 @@ def test_pages_use_relative_assets(tmp_path):
     for page in PAGES:
         text = (out / page).read_text(encoding="utf-8")
         assert "/static/" not in text
-        assert 'href="style.css"' in text
+        assert 'href="style.css' in text
     assert 'action="search.html"' in index
     assert 'href="search.html?q=' in index
     assert 'href="news.html"' in index
+    assert 'href="hot.html"' in index
     assert 'src="vendor/echarts.min.js"' in prices
     assert 'src="app.js"' in prices
+    hot = (out / "hot.html").read_text(encoding="utf-8")
+    assert '<link rel="stylesheet" href="hot.css' in hot
+    assert 'src="hot.js' in hot
+    assert 'href="prices.html"' in hot
 
 
 def test_index_contains_stats_and_feedback(tmp_path):
@@ -79,7 +87,10 @@ def test_index_contains_stats_and_feedback(tmp_path):
     assert "今日新增" in index
     assert index.count('class="card stat-card"') == 4
     assert index.count('class="card entry-card"') == 4
-    assert "营销文案" in index
+    assert "选矿热榜" in index
+    assert 'href="hot.html"' in index
+    assert "营销文案" not in index
+    assert "文案" not in index
     assert "1/3" in index
     assert "mailto:" in index
     assert "3103631561@qq.com" not in index
@@ -145,104 +156,39 @@ def test_search_json_items(tmp_path):
     assert result["files"]["search.json"] == (out / "search.json").stat().st_size
 
 
-def test_copy_page_renders_text_and_button(tmp_path):
-    out, _ = make_site(tmp_path)
-    copy = (out / "copy.html").read_text(encoding="utf-8")
-    assert "营销文案" in copy
-    assert "每日视频号文案，点复制发朋友圈" in copy
-    assert "磷矿价格回暖，选矿设备更新正当时。" in copy
-    assert "\n欢迎咨询像素智能。" in copy
-    assert "复制文案" in copy
-    assert "data-copy" in copy
-    assert "2026-09-16 10:30" in copy
-    assert "老张说矿" in copy
-    assert 'href="https://weixin.qq.com/sph/AIUEY9XuiH"' in copy
-    assert "看视频" in copy
-
-
-def test_copy_page_prefers_transcript(tmp_path):
-    db = tmp_path / "t.db"
-    seed(db)
-    conn = store.connect(db)
-    conn.execute("UPDATE marketing_copy SET transcript=? WHERE short_uri='AIUEY9XuiH'",
-                 ("大家好，这里是口播文案。\n第二段内容。",))
-    conn.commit()
-    conn.close()
-    out = tmp_path / "dist"
-    build(db_path=db, out_dir=out, feedback_email="")
-    copy = (out / "copy.html").read_text(encoding="utf-8")
-    assert "文案正文" in copy
-    assert "大家好，这里是口播文案。" in copy
-    assert "第二段内容。" in copy
-    assert "data-copy" in copy
-    assert "复制文案" in copy
-    assert "本条暂无转录文案" not in copy
-
-
-def test_copy_page_fallback_when_transcript_empty(tmp_path):
-    out, _ = make_site(tmp_path)
-    copy = (out / "copy.html").read_text(encoding="utf-8")
-    assert "文案正文" in copy
-    assert "本条暂无转录文案，复制的是视频简介" in copy
-    assert "视频简介：" in copy
-    assert "磷矿价格回暖，选矿设备更新正当时。" in copy
-
-
-def test_copy_page_no_fake_link_for_file_sources(tmp_path):
-    db = tmp_path / "t.db"
-    seed(db)
-    conn = store.connect(db)
-    store.upsert_marketing_copy(conn, {
-        "short_uri": "file:现场视频.mp4", "author": "计算机选矿", "description": "",
-        "transcript": "画面文字文案", "published_at": "2026-09-18 12:48",
-        "cover_url": "", "link": "", "fetched_at": store.now_iso()})
-    conn.close()
-    out = tmp_path / "dist"
-    build(db_path=db, out_dir=out, feedback_email="")
-    copy = (out / "copy.html").read_text(encoding="utf-8")
-    assert "画面文字文案" in copy
-    assert "sph/file:" not in copy
-    assert copy.count("看视频") == 1
-
-
-def test_copy_page_uses_real_link(tmp_path):
-    db = tmp_path / "t.db"
-    seed(db)
-    conn = store.connect(db)
-    store.upsert_marketing_copy(conn, {
-        "short_uri": "file:带链接视频.mp4", "author": "作者", "description": "",
-        "transcript": "文案", "published_at": "2026-09-18 12:48",
-        "cover_url": "", "link": "https://weixin.qq.com/sph/A7d0lShgp8", "fetched_at": store.now_iso()})
-    conn.close()
-    out = tmp_path / "dist"
-    build(db_path=db, out_dir=out, feedback_email="")
-    copy = (out / "copy.html").read_text(encoding="utf-8")
-    assert 'href="https://weixin.qq.com/sph/A7d0lShgp8"' in copy
-
-
-def test_nav_contains_copy_link(tmp_path):
-    out, _ = make_site(tmp_path)
-    for page in ("index.html", "news.html"):
-        text = (out / page).read_text(encoding="utf-8")
-        assert 'href="copy.html"' in text
-    copy = (out / "copy.html").read_text(encoding="utf-8")
-    assert 'href="copy.html" class="active"' in copy
+def test_copy_module_removed_from_site(tmp_path):
+    out, result = make_site(tmp_path)
+    # 种子数据里仍有文案数据，但静态站不再生成文案页，也不出现在首页/导航
+    assert not (out / "copy.html").exists()
+    assert not (out / "copy_internal.html").exists()
+    assert "copy.html" not in result["files"]
+    assert "copies" not in result["counts"]
     index = (out / "index.html").read_text(encoding="utf-8")
-    assert "今日 <b>1</b> 条 · 累计 <b>1</b> 条" in index
+    assert "营销文案" not in index
+    assert "文案" not in index
+    assert "磷矿价格回暖" not in index
+    assert 'class="card entry-card" href="hot.html" data-kind="hot"' in index
+    for page in PAGES:
+        text = (out / page).read_text(encoding="utf-8")
+        assert 'href="copy.html"' not in text
+        assert "文案保留原文" not in text
 
 
-def test_copy_page_empty_state(tmp_path):
-    db = tmp_path / "t.db"
-    seed(db)
-    conn = store.connect(db)
-    conn.execute("DELETE FROM marketing_copy")
-    conn.commit()
-    conn.close()
-    out = tmp_path / "dist"
-    build(db_path=db, out_dir=out, feedback_email="")
-    copy = (out / "copy.html").read_text(encoding="utf-8")
-    assert "暂无文案" in copy
-    assert 'class="card copy-card"' not in copy
+def test_nav_and_home_use_hot_link(tmp_path):
+    out, _ = make_site(tmp_path)
+    for page in PAGES:
+        text = (out / page).read_text(encoding="utf-8")
+        assert 'href="hot.html"' in text
+    hot = (out / "hot.html").read_text(encoding="utf-8")
+    assert 'href="hot.html" class="active"' in hot
+    index = (out / "index.html").read_text(encoding="utf-8")
+    assert "选矿热榜" in index
+    assert "今日 <b>0</b> 条 · 覆盖 <b>0</b> 个平台" in index
+
+
+def test_build_has_no_internal_copy_flag():
+    import inspect
+    assert "internal" not in inspect.signature(build).parameters
 
 
 def test_search_json_unaffected_by_marketing_copy(tmp_path):
@@ -269,3 +215,20 @@ def test_prices_json_series_and_latest(tmp_path):
     assert latest["commodity"] == "铜"
     assert latest["value"] == 71200
     assert latest["unit"] == "元/吨"
+
+
+def test_hot_page_built_inside_site_shell(tmp_path):
+    out, result = make_site(tmp_path)
+    assert (out / "hot.css").exists()
+    assert (out / "hot.js").exists()
+    assert not (out / "hot").exists()
+    html = (out / "hot.html").read_text(encoding="utf-8")
+    assert "选矿热榜" in html
+    assert "今天大家在聊" in html
+    assert "热议话题" in html
+    assert "政策法规" not in html
+    assert '<link rel="stylesheet" href="hot.css' in html
+    assert 'src="hot.js' in html
+    assert '<header class="site-head">' in html
+    assert 'href="hot.html" class="active"' in html
+    assert "hot" in result["counts"]

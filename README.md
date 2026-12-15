@@ -142,7 +142,9 @@ python -c "from web import notify; print(notify.send_feedback_email('测试邮�
 
 ### 4.2 营销文案（视频号）
 
-老板把视频号分享链接发给 AI，AI 跑一条命令抓取文案入库，站点"文案"页即出现内容，销售点"复制文案"直接发朋友圈：
+> **2026-12-15 起：静态站「文案」模块已下线。** 矿业资讯站顶部导航与首页入口改为「热榜」（`hot.html`，选矿热榜并入资讯站）；信息中心只保留矿业资讯站、竞品分析站两个入口；原独立 `/Xuankuang/` 热榜子站不再构建，本机构建会自动清理 `dist/hot/`、`dist/copy.html`。以下抓取/同步工具与数据库表保留，但不再展示文案页面。
+
+老板把视频号分享链接发给 AI，AI 跑一条命令抓取文案入库（历史流程，页面已下线）：
 
 ```powershell
 python -m tools.fetch_sph https://weixin.qq.com/sph/AIUEY9XuiH   # 支持分享链接/预览链接/shortUri，可一次传多条
@@ -158,6 +160,8 @@ python -m tools.sync_copy            # 同步到北京服务器（62.234.24.246�
 - 抓取按 `short_uri` 幂等入库，重复抓同一条只更新文案与封面，不产生重复记录；每个链接独立容错，失败退出码为 1 并打印原因
 - 依赖 `playwright`（调用系统已装的 Edge，无需另外下载浏览器内核）；静态站文案页模板为 `site_build/templates/copy.html`，导航名称"文案"
 - `tools.sync_copy` 走 `config/server.local.yaml` 里的服务器账号（当前 ubuntu + 免密 sudo）：JSON 传到 `/tmp/marketing.json`，服务器用 `scripts.apply_marketing` 覆盖文案表后 `scripts.build_site` 重建；线上核验看 `http://62.234.24.246/KuangYeZIXUN/copy.html` 是否出现新短链
+
+**热榜数据同步（重要）**：抖音 / 微博 / 知乎等社媒由本机 MediaCrawler 采集（见 `refresh_hot.bat`），北京服务器没有 MediaCrawler、也没有 crontab，只跑 `crawler.hot` 抓全站热搜（多为金价等泛行情，会被垂直门槛滤掉）。所以**线上热榜必须靠 `python -m tools.sync_copy` 把本机 `hot_items` 一起推过去**——该命令现在同时同步 `marketing_copy`、`copy_items` 和 `hot_items` 三张表。若线上某平台角标长期为 0（如抖音/微博/知乎），先跑一次 `refresh_hot.bat` 让本机抓到数据，再跑 `tools.sync_copy`，别去服务器查（服务器上本来就没有这些数据）。
 
 ### 4.3 营销文案（视频号·文件方式）
 

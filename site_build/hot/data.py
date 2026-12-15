@@ -91,16 +91,18 @@ def _age_days(published_at: str, now: datetime):
 
 
 def _heat_key(item: dict):
-    """统一排序口径：有互动热度的按互动量降序，没有的排在后面按编辑分降序。
+    """统一排序口径：按归一化后的编辑热度降序。
 
-    页面右侧显示的正是这个口径（有互动显示赞/播放，没有显示编辑分），
-    列表顺序和显示数字保持一致，避免"767万排第3、12万排第8"的错位感。
+    raw_heat 跨平台不可比：贴吧是回复数、B站是播放量、抖音是点赞数、微博是热搜值。
+    旧口径把它当主键，导致"1 条回复的招聘帖"排在真爆款前面。编辑热度已对互动量
+    做了 log 归一化并叠加时效/排名/多源权重，是唯一可比的主排序键；raw 只作同分
+    时的次要键，页面徽标也显示它，保证"看到的数字"和"排序依据"一致。
     """
     try:
         raw = float(item.get("raw_heat") or 0)
     except (TypeError, ValueError):
         raw = 0.0
-    return (raw > 0, raw, item.get("heat_score") or 0)
+    return (item.get("heat_score") or 0, raw)
 
 
 # 标题级核心词：页面标题里必须出现，才算"选矿垂直内容"。

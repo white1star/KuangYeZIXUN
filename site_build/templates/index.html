@@ -1,76 +1,107 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="statusbar">
-  <div class="status-inner container">
-    <div>
-      构建时间 {{ build_time }} · 今日新增 {{ stats.total }} 条 · 信息源 {{ sources_ok }}/{{ sources_total }} 正常
+<section class="home-hero">
+  <div class="container home-hero-grid">
+    <div class="home-hero-main">
+      <h1 class="home-title">今天的矿业信号，<span>都在这里。</span></h1>
+      <p class="home-lede">每日矿业新闻、矿价行情、政策法规与选矿热榜，服务公司内部信息获取。</p>
+      <form class="searchbox home-search" method="get" action="search.html">
+        <span class="home-search-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </span>
+        <input type="text" name="q" placeholder="搜索新闻、政策、矿种，如 磷矿" autocomplete="off" aria-label="搜索站内内容">
+        <button type="submit">搜索</button>
+      </form>
+      <div class="hot-words">
+        <span>热门搜索</span>
+        {% for kw in hot_words %}<a href="search.html?q={{ kw|urlencode }}">{{ kw }}</a>{% endfor %}
+      </div>
     </div>
-  </div>
-</div>
-<section class="hero">
-  <div class="container">
-    <form class="searchbox" method="get" action="search.html">
-      <input type="text" name="q" placeholder="搜索新闻、政策、矿种，如：磷矿 政策" autocomplete="off">
-      <button type="submit">搜索</button>
-    </form>
-    <div class="hot-words">
-      <span>热门搜索：</span>
-      {% for kw in hot_words %}<a href="search.html?q={{ kw|urlencode }}">{{ kw }}</a>{% endfor %}
-    </div>
+    <aside class="home-brief" aria-label="今日速览">
+      <div class="home-brief-head">
+        <div class="home-brief-title">
+          <span class="home-brief-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9"/><path d="M10 19V5"/><path d="M16 19v-8"/><path d="M22 19H2"/></svg>
+          </span>
+          <b>今日速览</b>
+        </div>
+        <span class="home-brief-time">上次抓取 {{ last_fetch|hhmm or '—' }}</span>
+      </div>
+      <div class="stat-grid home-stats">
+        <div class="card stat-card">
+          <div class="stat-label">今日新增</div>
+          <div class="stat-value">{{ stats.total }}<span>条</span></div>
+        </div>
+        <div class="card stat-card">
+          <div class="stat-label">新闻</div>
+          <div class="stat-value">{{ stats.by_board.get('news', 0) }}<span>篇</span></div>
+        </div>
+        <div class="card stat-card">
+          <div class="stat-label">政策</div>
+          <div class="stat-value">{{ stats.by_board.get('policy', 0) }}<span>条</span></div>
+        </div>
+        <div class="card stat-card">
+          <div class="stat-label">信息源</div>
+          <div class="stat-value">{{ sources_ok }}/{{ sources_total }}<span>正常</span></div>
+        </div>
+      </div>
+      <div class="home-brief-foot">
+        <span class="home-brief-ok"><i aria-hidden="true"></i>数据每日自动备份</span>
+        <span>构建时间 {{ build_time }}</span>
+      </div>
+    </aside>
   </div>
 </section>
-<section class="page-body">
+<section class="home-platforms">
   <div class="container">
-    <div class="stat-grid">
-      <div class="card stat-card">
-        <div class="stat-label">今日新增</div>
-        <div class="stat-value">{{ stats.total }}<span>条</span></div>
-      </div>
-      <div class="card stat-card">
-        <div class="stat-label">新闻</div>
-        <div class="stat-value">{{ stats.by_board.get('news', 0) }}<span>篇</span></div>
-      </div>
-      <div class="card stat-card">
-        <div class="stat-label">政策</div>
-        <div class="stat-value">{{ stats.by_board.get('policy', 0) }}<span>条</span></div>
-      </div>
-      <div class="card stat-card">
-        <div class="stat-label">信息源</div>
-        <div class="stat-value">{{ sources_ok }}/{{ sources_total }}<span>正常</span></div>
-      </div>
+    <div class="home-section-head">
+      <h2>工作台</h2>
+      <span>新闻 · 行情 · 政策 · 热榜</span>
     </div>
-    <div class="entry-grid">
-      <a class="card entry-card" href="news.html">
+    <div class="entry-grid home-entries">
+      <a class="card entry-card" href="news.html" data-kind="news">
+        <div class="ec-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <span class="ec-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M10 6h8v4h-8z"/><path d="M18 14h-8"/><path d="M15 18h-5"/></svg>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M10 6h8v4h-8z"/><path d="M18 14h-8"/><path d="M15 18h-5"/></svg>
         </span>
-        <div class="ec-head"><span>新闻资讯</span><span class="ec-arrow">→</span></div>
-        <p>每日行业动态与政策早知道</p>
-        <div class="ec-foot">今日 <b>{{ stats.by_board.get('news', 0) }}</b> 条</div>
+        <div class="ec-main">
+          <div class="ec-head"><span>新闻资讯</span><span class="ec-arrow" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span></div>
+          <p>每日矿业行业动态与市场快讯，重要矿种、地区与类型自动归类，一屏掌握行业风向。</p>
+        </div>
+        <div class="ec-foot">今日 <b>{{ stats.by_board.get('news', 0) }}</b> 篇</div>
       </a>
-      <a class="card entry-card" href="prices.html">
+      <a class="card entry-card" href="prices.html" data-kind="prices">
         <span class="ec-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="M7.5 15.5l3.5-4 3 3 4.5-5.5"/></svg>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="M7.5 15.5l3.5-4 3 3 4.5-5.5"/></svg>
         </span>
-        <div class="ec-head"><span>矿价行情</span><span class="ec-arrow">→</span></div>
-        <p>全品种价格与走势</p>
+        <div class="ec-main">
+          <div class="ec-head"><span>矿价行情</span><span class="ec-arrow" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span></div>
+          <p>全品种价格与走势，市场、口径与规格一屏对比。</p>
+        </div>
         <div class="ec-foot"><b>{{ commodity_count }}</b> 个品种</div>
       </a>
-      <a class="card entry-card" href="policy.html">
+      <a class="card entry-card" href="policy.html" data-kind="policy">
         <span class="ec-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
         </span>
-        <div class="ec-head"><span>政策法规</span><span class="ec-arrow">→</span></div>
-        <p>国家与地方矿业政策</p>
+        <div class="ec-main">
+          <div class="ec-head"><span>政策法规</span><span class="ec-arrow" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span></div>
+          <p>国家与地方矿业政策，按发布机关与地区快速筛选。</p>
+        </div>
         <div class="ec-foot">今日 <b>{{ stats.by_board.get('policy', 0) }}</b> 条</div>
       </a>
-      <a class="card entry-card" href="copy.html">
+      <a class="card entry-card" href="hot.html" data-kind="hot">
         <span class="ec-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>
         </span>
-        <div class="ec-head"><span>营销文案</span><span class="ec-arrow">→</span></div>
-        <p>视频号文案，一键复制发朋友圈</p>
-        <div class="ec-foot">今日 <b>{{ copy_stats.today }}</b> 条 · 累计 <b>{{ copy_stats.total }}</b> 条</div>
+        <div class="ec-main">
+          <div class="ec-head"><span>选矿热榜</span></div>
+          <p>矿业垂直热榜：微博、抖音、知乎、头条、B站、公众号与竞品动态，看矿业圈今天在聊什么。</p>
+        </div>
+        <div class="ec-banner-side">
+          <div class="ec-foot">今日 <b>{{ hot_stats.total }}</b> 条 · 覆盖 <b>{{ hot_stats.sources }}</b> 个平台</div>
+          <span class="ec-banner-go" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span>
+        </div>
       </a>
     </div>
   </div>

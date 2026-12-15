@@ -15,40 +15,65 @@
           <circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line>
         </svg>
         <input id="q" type="search" autocomplete="off" spellcheck="false"
-               aria-label="搜索矿种、地区、规格">
+               placeholder="搜矿种、地区或规格，如 铜 / 广西 / PB粉"
+               aria-label="搜索矿种、地区、规格；回车直接提问">
+        <kbd class="search-kbd" aria-hidden="true">/</kbd>
         <div id="suggest" class="suggest" hidden></div>
       </div>
-      <label>口径
+      <label class="toolbar-field">口径
         <select id="ptype">
           <option value="">全部口径</option>
         </select>
       </label>
-      <label>周期
+      <label class="toolbar-field">周期
         <select id="days">
           <option value="7">近7天</option>
           <option value="30" selected>近30天</option>
           <option value="90">近90天</option>
         </select>
       </label>
-      <div id="active-filters" class="chips"></div>
-      <button type="button" class="facet-toggle" id="facet-toggle">筛选</button>
+      <div id="active-filters" class="chips toolbar-chips"></div>
+      <button type="button" class="facet-toggle" id="facet-toggle" aria-expanded="false" aria-controls="facet-panel">
+        筛选<span class="facet-toggle-count" id="facet-toggle-count" hidden></span>
+      </button>
     </div>
 
     <div class="card answer-card" id="answer" hidden></div>
 
     <div class="price-layout">
-      <aside class="facet-panel" id="facet-panel">
-        <div class="facet-group" id="facet-fav">
-          <div class="facet-title">常用<span class="facet-hint">点品种右侧 ☆ 收藏</span></div>
-          <div class="facet-body" id="fav-list"></div>
+      <div class="facet-backdrop" id="facet-backdrop" hidden></div>
+      <aside class="facet-panel" id="facet-panel" aria-label="价格筛选">
+        <div class="facet-head">
+          <span class="facet-head-title">筛选</span>
+          <button type="button" class="facet-reset" id="facet-reset" title="清除全部筛选条件" disabled>重置</button>
+          <button type="button" class="facet-close" id="facet-close" aria-label="关闭筛选">×</button>
         </div>
-        <div class="facet-group">
-          <div class="facet-title">品种<span class="facet-hint" id="commodity-total"></span></div>
-          <div class="facet-body" id="cat-tree"></div>
+        <div class="facet-now" id="facet-now"></div>
+        <div class="facet-tabs" role="tablist" aria-label="筛选维度">
+          <button type="button" class="facet-tab active" role="tab" data-tab="commodity" id="tab-commodity"
+                  aria-selected="true" aria-controls="pane-commodity">品种<span id="tab-count-commodity"></span></button>
+          <button type="button" class="facet-tab" role="tab" data-tab="region" id="tab-region"
+                  aria-selected="false" aria-controls="pane-region" tabindex="-1">地区<span id="tab-count-region"></span></button>
         </div>
-        <div class="facet-group">
-          <div class="facet-title">地区<span class="facet-hint">点击省份看全省</span></div>
-          <div class="facet-body" id="region-list"></div>
+        <div class="facet-scroll" id="facet-scroll">
+          <div class="facet-pane" id="pane-commodity" role="tabpanel" aria-labelledby="tab-commodity">
+            <div class="facet-fav" id="facet-fav" hidden>
+              <div class="facet-cat-head static">
+                <span>常用</span><span class="facet-badge">★</span>
+              </div>
+              <div class="facet-cat-body" id="fav-list"></div>
+            </div>
+            <div id="cat-tree"></div>
+            <div class="facet-empty" id="commodity-empty" hidden></div>
+          </div>
+          <div class="facet-pane" id="pane-region" role="tabpanel" aria-labelledby="tab-region" hidden>
+            <div id="region-list"></div>
+            <div class="facet-empty" id="region-empty" hidden></div>
+          </div>
+        </div>
+        <div class="facet-foot">
+          <span>点 <span class="facet-star sample" aria-hidden="true">☆</span> 收藏常用</span>
+          <span id="facet-total"></span>
         </div>
       </aside>
 
@@ -80,7 +105,7 @@
                   <td data-label="涨跌" class="num">{{ ui.change_cell(p) }}</td>
                   <td data-label="涨跌幅" class="num">{{ ui.price_cell(p) }}</td>
                   <td data-label="同规格价差" class="num">{% if p.market_spread is not none and p.market_spread > 0 %}<span class="muted">{{ p.market_spread|num }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
-                  <td data-label="日期">{{ p.price_date }}{% if p.carried %} <span class="carry" title="沿用 {{ p.quote_date }} 报价，暂无新报价，有新价后自动刷新">昨收</span>{% endif %}</td>
+                  <td data-label="日期">{{ p.price_date }}</td>
                   <td data-label="来源" class="src">{{ p.source }}{% if p.basis %}<br><span class="ptype">{{ p.basis }}</span>{% endif %}</td>
                   <td class="copy-cell"><button type="button" class="copy-btn" title="复制这条报价">复制</button></td>
                 </tr>
@@ -111,17 +136,32 @@
   var selDays = document.getElementById('days');
   var chkAll = document.getElementById('all-commodities');
   var facetToggle = document.getElementById('facet-toggle');
+  var facetToggleCount = document.getElementById('facet-toggle-count');
   var facetPanel = document.getElementById('facet-panel');
+  var facetBackdrop = document.getElementById('facet-backdrop');
+  var facetClose = document.getElementById('facet-close');
+  var facetScroll = document.getElementById('facet-scroll');
+  var facetNow = document.getElementById('facet-now');
+  var facetReset = document.getElementById('facet-reset');
+  var facetFav = document.getElementById('facet-fav');
+  var paneCommodity = document.getElementById('pane-commodity');
+  var paneRegion = document.getElementById('pane-region');
+  var commodityEmptyEl = document.getElementById('commodity-empty');
+  var regionEmptyEl = document.getElementById('region-empty');
+  var tabCountCommodity = document.getElementById('tab-count-commodity');
+  var tabCountRegion = document.getElementById('tab-count-region');
+  var facetTotal = document.getElementById('facet-total');
+  var facetTabs = document.querySelectorAll('.facet-tab');
   var catTreeEl = document.getElementById('cat-tree');
   var regionListEl = document.getElementById('region-list');
   var favListEl = document.getElementById('fav-list');
-  var commodityTotalEl = document.getElementById('commodity-total');
   var chart = echarts.init(chartEl);
 
   var TYPE_MAP = {};
   var SERIES = {};
   var SEARCH = {commodities: [], markets: [], provinces: [], categories: []};
   var LATEST = [];
+  var MARKET_PROVINCE = {};
   var STORE_KEY_RECENT = 'price_recent';
   var STORE_KEY_FAV = 'price_favorites';
 
@@ -132,6 +172,11 @@
     ptype: '',
     days: 30,
     showAll: false,
+    autoAll: false,
+    openCats: [],
+    openProvince: '',
+    facetTab: 'commodity',
+    reveal: true,
     focus: -1
   };
   var suggestions = [];
@@ -417,15 +462,19 @@
       state.province = prov || '';
       state.market = '';
       state.showAll = false;
+      state.autoAll = false;
       if (chkAll) chkAll.checked = false;
       syncTypes();
       qEl.value = '';
       hideSuggest();
       state.openProvince = state.province;
+      revealCommodityCategory(item.value);
+      setFacetTab(state.province ? 'region' : 'commodity', true);
       renderChips();
       renderFacets();
       syncUrl();
       load();
+      closeFacetOnMobile();
       return;
     }
     if (item.type === 'commodity' || item.type === 'hot' ||
@@ -433,20 +482,31 @@
       state.commodity = item.value;
       state.ptype = '';
       state.showAll = false;
+      state.autoAll = false;
       if (chkAll) chkAll.checked = false;
       pushRecent(item.value);
       syncTypes();
+      revealCommodityCategory(item.value);
+      setFacetTab('commodity', true);
       renderFacets();
     } else if (item.type === 'province') {
       state.province = item.value;
       state.market = '';
       state.showAll = true;
+      state.autoAll = true;
+      state.openProvince = item.value;
       if (chkAll) chkAll.checked = true;
+      setFacetTab('region', true);
+      state.reveal = true;
     } else {
       state.market = item.value;
       state.province = '';
       state.showAll = true;
+      state.autoAll = true;
+      state.openProvince = MARKET_PROVINCE[item.value] || '';
       if (chkAll) chkAll.checked = true;
+      setFacetTab('region', true);
+      state.reveal = true;
     }
     qEl.value = '';
     hideSuggest();
@@ -454,6 +514,7 @@
     renderFacets();
     syncUrl();
     load();
+    closeFacetOnMobile();
   }
 
   function findProvinceInQuery(tokens) {
@@ -835,7 +896,7 @@
       var specText = String(top.spec_label || top.price_type || '');
       if (specText.length > 18) specText = specText.slice(0, 18) + '…';
       card.value = fmtPrice(top);
-      var dayText = top.carried ? (top.quote_date + ' 报价，昨收') : top.price_date;
+      var dayText = top.price_date;
       card.meta = (top.market || '全国') + ' · ' + specText + ' · ' + dayText +
         ' · ' + fmtChange(top) + ' · 来源 ' + top.source;
     }
@@ -861,11 +922,16 @@
         state.market = '';
       }
       state.showAll = false;
+      state.autoAll = false;
       if (chkAll) chkAll.checked = false;
+      state.openProvince = region && region.kind === 'province' ? region.name : '';
       syncTypes();
+      revealCommodityCategory(commodity);
+      setFacetTab(region ? 'region' : 'commodity', true);
       renderChips();
       renderFacets();
       load();
+      syncUrl();
     }
   }
 
@@ -943,85 +1009,242 @@
   }
 
   // ---------- 分面 ----------
-  function renderChips() {
-    var html = '';
-    if (state.province) {
-      html += '<span class="chip-filter">地区 ' + esc(state.province) + '（全省）' +
-        '<button type="button" data-clear="province" title="清除">×</button></span>';
-    } else if (state.market) {
-      html += '<span class="chip-filter">市场 ' + esc(state.market) +
-        '<button type="button" data-clear="market" title="清除">×</button></span>';
+  function shortMarketName(name, province) {
+    var prefixes = [province + '市/', province + '省/', province + '/'];
+    for (var i = 0; i < prefixes.length; i++) {
+      if (name.indexOf(prefixes[i]) === 0) {
+        var rest = name.slice(prefixes[i].length);
+        if (rest) return rest;
+      }
     }
-    chipsEl.innerHTML = html;
+    return name;
   }
 
-  function renderFacets() {
-    var favs = readStore(STORE_KEY_FAV, []);
-    var favHtml = favs.length ? favoritesHtml(favs) : '<div class="facet-empty">还没有常用品种</div>';
-    favListEl.innerHTML = favHtml;
-
-    var html = '';
-    (SEARCH.categories || []).forEach(function (cat, ci) {
-      var items = cat.commodities.map(function (name) {
-        var c = SEARCH.commodities.find(function (x) { return x.name === name; });
-        return {name: name, count: c ? c.count : 0};
-      }).filter(function (x) { return x.count >= 0; });
-      if (!items.length) return;
-      html += '<div class="facet-cat">' +
-        '<button type="button" class="facet-cat-head" data-cat="' + ci + '">' +
-        '<span>' + esc(cat.name) + '</span><i>' + items.length + '</i></button>' +
-        '<div class="facet-cat-body' + (state.openCats && state.openCats.indexOf(ci) >= 0 ? '' : ' collapsed') +
-        '" data-catbody="' + ci + '">';
-      items.forEach(function (x) {
-        var fav = isFav(x.name);
-        html += '<button type="button" class="facet-item' +
-          (x.name === state.commodity && !state.showAll ? ' active' : '') +
-          '" data-commodity="' + esc(x.name) + '">' +
-          '<span class="facet-name">' + esc(x.name) + '</span>' +
-          '<span class="facet-tail"><i>' + x.count + '</i>' +
-          '<span class="star' + (fav ? ' on' : '') + '" data-fav="' + esc(x.name) + '" ' +
-          'title="' + (fav ? '取消收藏' : '收藏') + '">' + (fav ? '★' : '☆') + '</span>' +
-          '</span></button>';
-      });
-      html += '</div></div>';
-    });
-    catTreeEl.innerHTML = html;
-    commodityTotalEl.textContent = SEARCH.commodities.length + ' 个';
-
-    // 地区：省 → 市场（点省展开）
-    var regionHtml = '';
-    (SEARCH.provinces || []).forEach(function (p) {
-      var open = state.openProvince === p.name;
-      var count = countRowsByProvince(p.name);
-      regionHtml += '<div class="facet-cat">' +
-        '<button type="button" class="facet-item province' + (open ? ' active' : '') +
-        '" data-province="' + esc(p.name) + '">' +
-        '<span>' + esc(p.name) + (open ? '' : '<i class="caret">▸</i>') + '</span>' +
-        '<i>' + count + '</i></button>';
-      if (open) {
-        regionHtml += '<div class="facet-sub">';
-        p.markets.forEach(function (m) {
-          regionHtml += '<button type="button" class="facet-item sub' +
-            (m === state.market ? ' active' : '') + '" data-market="' + esc(m) + '">' +
-            '<span>' + esc(m.replace(p.name + '/', '')) + '</span><i>' +
-            countRowsByMarket(m) + '</i></button>';
-        });
-        regionHtml += '</div>';
-      }
-      regionHtml += '</div>';
-    });
-    regionListEl.innerHTML = regionHtml;
+  function commodityRowHtml(name, count) {
+    var active = name === state.commodity;
+    var fav = isFav(name);
+    return '<div class="facet-row">' +
+      '<button type="button" class="facet-item' + (active ? ' active' : '') +
+        '" data-commodity="' + esc(name) + '">' +
+        '<span class="facet-name">' + esc(name) + '</span>' +
+        '<span class="facet-count">' + (count || 0) + ' 条</span>' +
+      '</button>' +
+      '<button type="button" class="facet-star' + (fav ? ' on' : '') +
+        '" data-fav="' + esc(name) + '" title="' + (fav ? '取消收藏' : '收藏') +
+        '" aria-label="' + (fav ? '取消收藏 ' : '收藏 ') + esc(name) + '">' +
+        (fav ? '★' : '☆') + '</button>' +
+    '</div>';
   }
 
   function favoritesHtml(favs) {
     return favs.map(function (name) {
       var c = SEARCH.commodities.find(function (x) { return x.name === name; });
-      return '<button type="button" class="facet-item fav' +
-        (name === state.commodity ? ' active' : '') + '" data-commodity="' + esc(name) + '">' +
-        '<span class="facet-name">' + esc(name) + '</span>' +
-        '<span class="facet-tail"><i>' + (c ? c.count : 0) + '</i>' +
-        '<span class="star on" data-fav="' + esc(name) + '" title="取消收藏">★</span></span></button>';
+      return commodityRowHtml(name, c ? c.count : 0);
     }).join('');
+  }
+
+  function categoryIndexOf(name) {
+    var cats = SEARCH.categories || [];
+    for (var i = 0; i < cats.length; i++) {
+      if ((cats[i].commodities || []).indexOf(name) >= 0) return i;
+    }
+    return -1;
+  }
+
+  function revealCommodityCategory(name) {
+    var ci = categoryIndexOf(name);
+    if (ci < 0) return;
+    state.openCats = state.openCats || [];
+    if (state.openCats.indexOf(ci) < 0) state.openCats.push(ci);
+    state.reveal = true;
+  }
+
+  function revealActive() {
+    requestAnimationFrame(function () {
+      var target = null;
+      if (state.facetTab === 'region') {
+        target = regionListEl.querySelector('.facet-prov-head.active') ||
+          regionListEl.querySelector('.facet-item.active');
+      } else {
+        target = catTreeEl.querySelector('.facet-item.active');
+      }
+      if (!target || !facetScroll) return;
+      var box = facetScroll.getBoundingClientRect();
+      var rect = target.getBoundingClientRect();
+      if (rect.top < box.top + 6 || rect.bottom > box.bottom - 6) {
+        facetScroll.scrollTop += rect.top - box.top - 40;
+      }
+    });
+  }
+
+  function setFacetTab(tab, skipRender) {
+    state.facetTab = tab === 'region' ? 'region' : 'commodity';
+    for (var i = 0; i < facetTabs.length; i++) {
+      var on = facetTabs[i].getAttribute('data-tab') === state.facetTab;
+      facetTabs[i].classList.toggle('active', on);
+      facetTabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+      facetTabs[i].tabIndex = on ? 0 : -1;
+    }
+    paneCommodity.hidden = state.facetTab !== 'commodity';
+    paneRegion.hidden = state.facetTab !== 'region';
+    if (!skipRender) renderFacets();
+  }
+
+  function setFacetPanelOpen(open) {
+    facetPanel.classList.toggle('open', open);
+    facetBackdrop.hidden = !open;
+    facetToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    document.body.classList.toggle('facet-open', open);
+    if (open) {
+      state.reveal = true;
+      revealActive();
+    }
+  }
+
+  function restoreAutoAll() {
+    if (state.autoAll) {
+      state.showAll = false;
+      if (chkAll) chkAll.checked = false;
+    }
+    state.autoAll = false;
+  }
+
+  function clearRegion() {
+    state.province = '';
+    state.market = '';
+    state.openProvince = '';
+    restoreAutoAll();
+    state.reveal = true;
+  }
+
+  function closeFacetOnMobile() {
+    if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches) {
+      setFacetPanelOpen(false);
+    }
+  }
+
+  function renderChips() {
+    var html = '<span>当前</span><b>' + esc(state.commodity || '全部品种') + '</b>';
+    if (state.province) {
+      html += '<button type="button" class="now-chip" data-clear="province" title="清除地区">' +
+        esc(state.province) + ' 全省<i>×</i></button>';
+    } else if (state.market) {
+      html += '<button type="button" class="now-chip" data-clear="market" title="清除地区">' +
+        esc(state.market) + '<i>×</i></button>';
+    } else {
+      html += '<span class="now-quiet">全国</span>';
+    }
+    facetNow.innerHTML = html;
+
+    var daysNow = selDays ? (Number(selDays.value) || 30) : state.days;
+    var active = !!(state.province || state.market || state.ptype || daysNow !== 30 || state.showAll);
+    facetReset.disabled = !active;
+
+    if (facetToggleCount) {
+      var n = state.province || state.market ? 1 : 0;
+      facetToggleCount.hidden = !n;
+      facetToggleCount.textContent = n ? '1' : '';
+    }
+
+    var chip = '';
+    if (state.province) {
+      chip = '<span class="chip-filter">地区 ' + esc(state.province) + '（全省）' +
+        '<button type="button" data-clear="province" title="清除">×</button></span>';
+    } else if (state.market) {
+      chip = '<span class="chip-filter">市场 ' + esc(state.market) +
+        '<button type="button" data-clear="market" title="清除">×</button></span>';
+    }
+    if (chipsEl) chipsEl.innerHTML = chip;
+  }
+
+  function renderRegionList() {
+    var html = '<div class="facet-row facet-all">' +
+      '<button type="button" class="facet-item' + (!state.province && !state.market ? ' active' : '') +
+        '" data-region-all>' +
+        '<span class="facet-name">全国</span>' +
+        '<span class="facet-count">不限地区</span>' +
+      '</button></div>';
+    var any = false;
+    (SEARCH.provinces || []).forEach(function (p) {
+      var markets = p.markets || [];
+      any = true;
+      var selected = state.province === p.name;
+      var open = state.openProvince === p.name || selected;
+      html += '<div class="facet-prov">' +
+        '<button type="button" class="facet-prov-head' + (selected ? ' active' : '') +
+          '" data-province="' + esc(p.name) + '" aria-expanded="' + open + '">' +
+          '<svg class="chevron" viewBox="0 0 10 10" fill="none" stroke-width="1.6" ' +
+            'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+            '<path d="M3 1.5L6.5 5 3 8.5"></path></svg>' +
+          '<span class="facet-name">' + esc(p.name) + '</span>' +
+          (selected ? '<span class="prov-mark">全省</span>' : '') +
+          '<span class="facet-count">' + countRowsByProvince(p.name) + ' 条</span>' +
+        '</button>';
+      if (open && markets.length) {
+        html += '<div class="facet-sub">';
+        markets.forEach(function (m) {
+          var shortName = shortMarketName(m, p.name);
+          html += '<div class="facet-row">' +
+            '<button type="button" class="facet-item' + (state.market === m ? ' active' : '') +
+              '" data-market="' + esc(m) + '">' +
+              '<span class="facet-name">' + esc(shortName) + '</span>' +
+              '<span class="facet-count">' + countRowsByMarket(m) + ' 条</span>' +
+            '</button></div>';
+        });
+        html += '</div>';
+      }
+      html += '</div>';
+    });
+    regionListEl.innerHTML = html;
+    regionEmptyEl.hidden = any;
+    if (!any) {
+      regionEmptyEl.innerHTML = '<b>没有匹配的地区</b>试试「广西」「上海」或拼音';
+    }
+  }
+
+  function renderFacets() {
+    var favs = readStore(STORE_KEY_FAV, []).filter(byKnown);
+    facetFav.hidden = !favs.length;
+    favListEl.innerHTML = favs.length ? favoritesHtml(favs) : '';
+
+    var html = '';
+    var any = false;
+    (SEARCH.categories || []).forEach(function (cat, ci) {
+      var items = cat.commodities.map(function (name) {
+        var c = SEARCH.commodities.find(function (x) { return x.name === name; });
+        return c ? {name: name, count: c.count} : null;
+      }).filter(Boolean);
+      if (!items.length) return;
+      any = true;
+      var isOpen = (state.openCats || []).indexOf(ci) >= 0;
+      html += '<div class="facet-cat">' +
+        '<button type="button" class="facet-cat-head" data-cat="' + ci +
+          '" aria-expanded="' + isOpen + '">' +
+          '<svg class="chevron" viewBox="0 0 10 10" fill="none" stroke-width="1.6" ' +
+            'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+            '<path d="M3 1.5L6.5 5 3 8.5"></path></svg>' +
+          '<span>' + esc(cat.name) + '</span>' +
+          '<span class="facet-badge">' + items.length + ' 种</span></button>' +
+        '<div class="facet-cat-body' + (isOpen ? '' : ' collapsed') + '">';
+      items.forEach(function (x) { html += commodityRowHtml(x.name, x.count); });
+      html += '</div></div>';
+    });
+    catTreeEl.innerHTML = html;
+    commodityEmptyEl.hidden = any;
+    if (!any) {
+      commodityEmptyEl.innerHTML = '<b>暂无品种数据</b>';
+    }
+
+    renderRegionList();
+
+    tabCountCommodity.textContent = String(SEARCH.commodities.length);
+    tabCountRegion.textContent = String((SEARCH.provinces || []).length);
+    if (facetTotal) facetTotal.textContent = SEARCH.commodities.length + ' 个品种';
+
+    if (state.reveal) {
+      state.reveal = false;
+      revealActive();
+    }
   }
 
   var rowCounts = null;
@@ -1041,14 +1264,15 @@
   function countRowsByProvince(p) { return rowCounts ? (rowCounts.province[p] || 0) : 0; }
 
   // ---------- 图表 ----------
-  function entriesFor(commodity, priceType, market) {
+  function entriesFor(commodity, priceType, market, province) {
     var entries = SERIES[commodity] || [];
     var picked = entries.filter(function (e) {
       if (priceType && e.price_type !== priceType) return false;
       if (market && e.market !== market) return false;
+      if (province && MARKET_PROVINCE[e.market] !== province) return false;
       return true;
     });
-    if (!priceType && !market) {
+    if (!priceType && !market && !province) {
       picked = picked.filter(function (e) { return e.main; });
     }
     return picked;
@@ -1100,12 +1324,15 @@
     var t = state.ptype;
     var m = state.market;
     var d = state.days;
-    var entries = entriesFor(c, t, m);
+    var entries = entriesFor(c, t, m, state.province);
+    var fellBack = false;
     if (!entries.length && (m || state.province)) {
-      entries = entriesFor(c, t, '');
+      entries = entriesFor(c, t, '', '');
+      fellBack = true;
     }
     titleEl.textContent = c + ' 价格走势 · ' + (t || '全部口径') +
-      (state.province ? ' · ' + state.province + '全省' : (m ? ' · ' + m : '')) + ' · 近' + d + '天';
+      (state.province ? ' · ' + state.province + '全省' : (m ? ' · ' + m : '')) + ' · 近' + d + '天' +
+      (fellBack ? '（该地区暂无独立走势，显示主口径）' : '');
     var prepared = [];
     for (var i = 0; i < entries.length; i++) {
       var points = trimTo(entries[i].points, d);
@@ -1181,7 +1408,7 @@
           return out;
         }
       },
-      grid: {left: 64, right: 32, top: 48, bottom: 40},
+      grid: {left: 64, right: prepared.length === 1 ? 104 : 32, top: 48, bottom: 40},
       xAxis: {
         type: 'category',
         boundaryGap: false,
@@ -1217,6 +1444,7 @@
     if (state.ptype) params.set('ptype', state.ptype);
     if (state.days !== 30) params.set('days', state.days);
     if (state.showAll) params.set('all', '1');
+    else if (state.province || state.market) params.set('all', '0');
     var url = location.pathname + (params.toString() ? '?' + params.toString() : '');
     history.replaceState(null, '', url);
   }
@@ -1224,11 +1452,22 @@
   function readUrl() {
     var params = new URLSearchParams(location.search);
     if (params.get('commodity')) state.commodity = params.get('commodity');
-    if (params.get('market')) { state.market = params.get('market'); state.showAll = true; }
-    if (params.get('province')) { state.province = params.get('province'); state.showAll = true; }
+    if (params.get('market')) state.market = params.get('market');
+    if (params.get('province')) state.province = params.get('province');
     if (params.get('ptype')) state.ptype = params.get('ptype');
     if (params.get('days')) state.days = Number(params.get('days')) || 30;
-    state.showAll = params.get('all') === '1';
+    var allParam = params.get('all');
+    if (allParam === '1') {
+      state.showAll = true;
+    } else if (allParam === '0') {
+      state.showAll = false;
+    } else if (state.province || state.market) {
+      state.showAll = true;
+      state.autoAll = true;
+    }
+    if (state.market && !state.openProvince) {
+      state.openProvince = MARKET_PROVINCE[state.market] || '';
+    }
     if (chkAll) chkAll.checked = state.showAll;
     if (selDays) selDays.value = String(state.days);
   }
@@ -1308,9 +1547,18 @@
   });
 
   facetPanel.addEventListener('click', function (e) {
-    var star = e.target.closest('.star');
+    var star = e.target.closest('.facet-star');
     if (star) { toggleFav(star.getAttribute('data-fav')); return; }
-    var cat = e.target.closest('.facet-cat-head');
+    var all = e.target.closest('[data-region-all]');
+    if (all) {
+      clearRegion();
+      renderFacets();
+      renderChips();
+      syncUrl();
+      load();
+      return;
+    }
+    var cat = e.target.closest('[data-cat]');
     if (cat) {
       var ci = Number(cat.getAttribute('data-cat'));
       state.openCats = state.openCats || [];
@@ -1324,17 +1572,23 @@
       var name = prov.getAttribute('data-province');
       if (state.province === name) {
         state.province = '';
+        state.market = '';
+        state.openProvince = '';
+        restoreAutoAll();
       } else {
         state.province = name;
         state.market = '';
         state.showAll = true;
+        state.autoAll = true;
+        state.openProvince = name;
         if (chkAll) chkAll.checked = true;
       }
-      state.openProvince = state.province || '';
+      state.reveal = true;
       renderFacets();
       renderChips();
       syncUrl();
       load();
+      closeFacetOnMobile();
       return;
     }
     var mkt = e.target.closest('[data-market]');
@@ -1344,12 +1598,18 @@
       if (state.market) {
         state.province = '';
         state.showAll = true;
+        state.autoAll = true;
+        state.openProvince = MARKET_PROVINCE[mname] || state.openProvince;
         if (chkAll) chkAll.checked = true;
+      } else {
+        restoreAutoAll();
       }
+      state.reveal = true;
       renderFacets();
       renderChips();
       syncUrl();
       load();
+      closeFacetOnMobile();
       return;
     }
     var com = e.target.closest('[data-commodity]');
@@ -1357,54 +1617,111 @@
       state.commodity = com.getAttribute('data-commodity');
       state.ptype = '';
       state.showAll = false;
+      state.autoAll = false;
       if (chkAll) chkAll.checked = false;
       pushRecent(state.commodity);
       syncTypes();
+      revealCommodityCategory(state.commodity);
+      setFacetTab('commodity', true);
       renderFacets();
       renderChips();
       syncUrl();
       load();
+      closeFacetOnMobile();
     }
   });
 
-  chipsEl.addEventListener('click', function (e) {
+  function clearRegionFromChip(e) {
     var btn = e.target.closest('[data-clear]');
     if (!btn) return;
-    var what = btn.getAttribute('data-clear');
-    if (what === 'market') state.market = '';
-    if (what === 'province') { state.province = ''; state.openProvince = ''; }
+    clearRegion();
     renderFacets();
     renderChips();
     syncUrl();
     load();
+  }
+  chipsEl.addEventListener('click', clearRegionFromChip);
+  facetNow.addEventListener('click', clearRegionFromChip);
+
+  function resetFilters() {
+    state.province = '';
+    state.market = '';
+    state.ptype = '';
+    state.days = 30;
+    state.showAll = false;
+    state.autoAll = false;
+    state.openProvince = '';
+    if (chkAll) chkAll.checked = false;
+    if (selDays) selDays.value = '30';
+    syncTypes();
+    state.reveal = true;
+    renderFacets();
+    renderChips();
+    syncUrl();
+    load();
+  }
+  facetReset.addEventListener('click', resetFilters);
+
+  Array.prototype.forEach.call(facetTabs, function (tab, idx) {
+    tab.addEventListener('click', function () {
+      var next = tab.getAttribute('data-tab');
+      if (state.facetTab === next) return;
+      setFacetTab(next);
+    });
+    tab.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      var step = e.key === 'ArrowRight' ? 1 : -1;
+      var nextTab = facetTabs[(idx + step + facetTabs.length) % facetTabs.length];
+      nextTab.focus();
+      nextTab.click();
+    });
   });
 
   if (facetToggle) {
     facetToggle.addEventListener('click', function () {
-      facetPanel.classList.toggle('open');
+      setFacetPanelOpen(!facetPanel.classList.contains('open'));
     });
   }
+  if (facetClose) facetClose.addEventListener('click', function () { setFacetPanelOpen(false); });
+  if (facetBackdrop) facetBackdrop.addEventListener('click', function () { setFacetPanelOpen(false); });
 
   selPtype.addEventListener('change', function () {
     state.ptype = selPtype.value;
+    renderChips();
     syncUrl();
     load();
   });
   selDays.addEventListener('change', function () {
     state.days = Number(selDays.value) || 30;
+    renderChips();
     syncUrl();
     load();
   });
   if (chkAll) chkAll.addEventListener('change', function () {
     state.showAll = chkAll.checked;
+    state.autoAll = false;
+    renderChips();
+    syncUrl();
     applyTableFilter();
   });
-  window.addEventListener('resize', function () { chart.resize(); });
+  window.addEventListener('resize', function () {
+    chart.resize();
+    if (window.innerWidth > 900 && facetPanel.classList.contains('open')) {
+      setFacetPanelOpen(false);
+    }
+  });
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === '/' && document.activeElement !== qEl) {
+    var el = document.activeElement;
+    var tag = el ? el.tagName : '';
+    var editing = /^(INPUT|TEXTAREA|SELECT)$/.test(tag) || !!(el && el.isContentEditable);
+    if (e.key === '/' && !editing) {
       e.preventDefault();
       qEl.focus();
+    }
+    if (e.key === 'Escape' && facetPanel.classList.contains('open')) {
+      setFacetPanelOpen(false);
     }
   });
 
@@ -1427,13 +1744,25 @@
     SERIES = payload.series || {};
     SEARCH = payload.search || {commodities: [], markets: [], provinces: [], categories: []};
     LATEST = payload.latest || [];
+    MARKET_PROVINCE = {};
+    (SEARCH.markets || []).forEach(function (m) {
+      MARKET_PROVINCE[m.name] = m.province || '';
+    });
     readUrl();
     if (!TYPE_MAP[state.commodity] && SEARCH.commodities.length) {
       state.commodity = SEARCH.commodities[0].name;
     }
     buildRowCounts();
-    state.openCats = [0];
-    state.openProvince = '';
+    state.openCats = [];
+    revealCommodityCategory(state.commodity);
+    if (!state.openCats.length && SEARCH.categories.length) state.openCats = [0];
+    if (state.province || state.market) {
+      state.openProvince = state.province || MARKET_PROVINCE[state.market] || '';
+      setFacetTab('region', true);
+      state.reveal = true;
+    } else {
+      setFacetTab('commodity', true);
+    }
     syncTypes();
     renderFacets();
     renderChips();

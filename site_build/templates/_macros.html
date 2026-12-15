@@ -12,6 +12,73 @@
 </article>
 {% endmacro %}
 
+{% macro copy_rank_row(c, index) %}
+<article class="copy-row{{ ' is-featured' if index == 1 else '' }}" data-platform="{{ c.platform }}"
+         data-heat="{{ c.heat_score }}" data-key="{{ c.key }}"
+         data-search="{{ (c.title ~ ' ' ~ c.excerpt ~ ' ' ~ c.account ~ ' ' ~ (c.tags|join(' ')))|lower }}">
+  <div class="row-rank" aria-hidden="true">{{ '%02d'|format(index) }}</div>
+  <div class="row-body">
+    <div class="row-kicker">
+      <span class="platform-tag"><i class="platform-dot" aria-hidden="true"></i>{{ c.platform_label }}</span>
+      <span class="heat-value">热度 <b>{{ c.heat_score }}</b></span>
+      <span class="heat-tier is-{{ c.heat_key }}">{{ c.heat_tier }}</span>
+      {% if c.body_kind == 'transcript' %}<span class="kind-tag">口播转录</span>{% endif %}
+      {% if c.platform_rank %}<span class="row-pos">平台第 {{ c.platform_rank }} / {{ c.platform_total }}</span>{% endif %}
+    </div>
+    <h2 class="row-title">
+      {% if c.url %}<a href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.title }}</a>
+      {% else %}{{ c.title }}{% endif %}
+    </h2>
+    {% set snippet = c.body or c.excerpt or c.title %}
+    <p class="row-text" data-copy>{{ snippet }}</p>
+    <div class="row-meta">
+      {% if c.account %}<span class="row-account">{{ c.account }}</span>{% endif %}
+      {% if c.published_at %}<time>{{ c.published_at }}</time>{% endif %}
+      {% if c.metric_text %}<span class="row-metrics">{{ c.metric_text }}</span>{% endif %}
+      {% if c.tags %}<span class="row-tags">{% for tag in c.tags[:4] %}<span class="chip chip-mineral">{{ tag }}</span>{% endfor %}</span>{% endif %}
+    </div>
+  </div>
+  <div class="row-actions">
+    <button class="row-copy" type="button" data-copy-btn data-label="复制文案">复制文案</button>
+    <button class="row-src" type="button" data-expand aria-expanded="false" hidden>展开全文</button>
+  </div>
+</article>
+{% endmacro %}
+
+{% macro copy_lead_row(c, index) %}
+<article class="copy-row copy-lead-row" data-platform="{{ c.platform }}" data-type="{{ c.content_type_label }}"
+         data-ores="{{ c.ores|join(',') }}"
+         data-search="{{ (c.title ~ ' ' ~ c.body ~ ' ' ~ c.account ~ ' ' ~ (c.ores|join(' ')) ~ ' ' ~ (c.tags|join(' ')))|lower }}">
+  <div class="row-rank" aria-hidden="true">{{ '%02d'|format(index) }}</div>
+  <div class="row-body">
+    <div class="row-kicker">
+      <span class="platform-tag"><i class="platform-dot" aria-hidden="true"></i>{{ c.platform_label }}</span>
+      <span class="fit-tag is-{{ c.content_type }}">{{ c.content_type_label }}</span>
+      <span class="lead-score">获客 {{ '%.2f'|format(c.lead_score) }}</span>
+      <span class="heat-value">热度 <b>{{ c.heat_score }}</b></span>
+      {% if c.is_short %}<span class="kind-tag">标题文案</span>{% endif %}
+      {% if c.platform_rank %}<span class="row-pos">平台第 {{ c.platform_rank }} / {{ c.platform_total }}</span>{% endif %}
+    </div>
+    <h2 class="row-title">
+      {% if c.url %}<a href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.title }}</a>
+      {% else %}{{ c.title }}{% endif %}
+    </h2>
+    <p class="row-text" data-copy>{{ c.body or c.title }}</p>
+    <div class="row-meta">
+      {% if c.account %}<span class="row-account">{{ c.account }}</span>{% endif %}
+      {% if c.published_at %}<time>{{ c.published_at }}</time>{% endif %}
+      {% if c.metric_text %}<span class="row-metrics">{{ c.metric_text }}</span>{% endif %}
+      {% for s in c.lead_signals[:4] %}<span class="chip fit-signal">{{ s }}</span>{% endfor %}
+      {% for ore in c.ores[:3] %}<span class="chip chip-mineral">{{ ore }}</span>{% endfor %}
+    </div>
+  </div>
+  <div class="row-actions">
+    <button class="row-copy" type="button" data-copy-btn data-label="复制文案">复制文案</button>
+    {% if c.body|length > 120 %}<button class="row-src" type="button" data-expand aria-expanded="false" hidden>展开全文</button>{% endif %}
+  </div>
+</article>
+{% endmacro %}
+
 {% macro change_cell(p) %}
 {% if p.change is not none %}
 <span class="{{ 'up' if p.change > 0 else ('down' if p.change < 0 else 'muted') }}">{{ p.change|num }}</span>
