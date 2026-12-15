@@ -92,3 +92,10 @@ def test_club_daily_parses_sina_mirror_with_comment_wrapped_cells():
     assert by_key[("红土镍矿", "", "1.8%（FOB）", "")]["value"] == 72.0
     assert by_key[("硼砂", "上海", "十水95%", "")]["value"] == 5950.0
     assert all(r["price_date"] == "2026-12-14" for r in rows)
+
+
+def test_club_daily_excludes_configured_non_mineral_commodities():
+    rows = club_daily.parse(HTML, {"key": "club", "price_type": "现货",
+                                   "exclude_commodities": ["硼砂"]})
+    assert len(rows) == 6
+    assert not any(r["commodity"] == "硼砂" for r in rows)

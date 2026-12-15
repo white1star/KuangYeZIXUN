@@ -275,9 +275,12 @@ def parse(text: str, cfg: dict) -> list:
             if item and item["commodity"]:
                 out.append(item)
 
+    exclude = {str(x).strip() for x in (cfg.get("exclude_commodities") or [])}
     seen = set()
     uniq = []
     for item in out:
+        if item["commodity"] in exclude:
+            continue
         key = (item["commodity"], item["market"], item["origin"],
                item["spec"], item["basis"], item["unit"])
         if key in seen:

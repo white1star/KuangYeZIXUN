@@ -18,3 +18,5 @@ discover:
 price_type: 现货
 basis: ""
 stale_days: 7
+# 非矿种/化工品不进入矿价品种（日报非金属表里出现）
+exclude_commodities: [硼砂]
