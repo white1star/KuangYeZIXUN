@@ -1,0 +1,20 @@
+key: kuangye_club_price
+name: 矿业俱乐部·每日矿产品报价
+board: price
+parser: club_daily
+# 公众号每天 17:00-18:30 左右发「价格 | M月D日金属、非金属矿产品报价」。
+# 优先从新浪搜索找每日镜像文章（搜狗微信搜索已对机房/批量请求失效）；
+# 新浪不更新时再回退原来的搜狗按日期发现。
+discover:
+  sina_query: 金属、非金属矿产品报价
+  sina_title_regex: '^价格\s*\|\s*(\d{1,2})月(\d{1,2})日金属、非金属矿产品报价$'
+  search: https://weixin.sogou.com/weixin?type=2&query=%E7%9F%BF%E4%B8%9A%E4%BF%B1%E4%B9%90%E9%83%A8+%E7%9F%BF%E4%BA%A7%E5%93%81%E6%8A%A5%E4%BB%B7
+  search_date: "https://weixin.sogou.com/weixin?type=2&query=%E7%9F%BF%E4%B8%9A%E4%BF%B1%E4%B9%90%E9%83%A8+{date}+%E7%9F%BF%E4%BA%A7%E5%93%81%E6%8A%A5%E4%BB%B7"
+  account: 矿业俱乐部
+  title_keyword: 矿产品报价
+  include_today: true
+  date_lookback: 3
+  max_age_days: 7
+price_type: 现货
+basis: ""
+stale_days: 7

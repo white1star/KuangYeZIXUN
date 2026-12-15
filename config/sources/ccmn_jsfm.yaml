@@ -1,0 +1,32 @@
+key: ccmn_jsfm
+name: 长江有色·有色粉末
+board: price
+parser: ccmn_quota
+url: https://mall.ccmn.cn/shop/quotaData/getQuotaData
+referer: https://www.ccmn.cn/priceinfo/jsfm
+method: POST
+post_data:
+  colName: jsfm
+  pageNo: 1
+  pageSize: 50
+headers:
+  X-Requested-With: XMLHttpRequest
+price_type: 现货
+exact_match: true
+# 有色粉末（钨粉/锌粉）按日更新，价格口径为元/吨，沿用源站单位。
+basis: ""
+unit: "元/吨"
+items: quotaVoList
+quote:
+  name: productSortName
+  price: avgPrice
+  date: publishDateTime
+  market: marketName
+  origin: placeOrTrademark
+  spec: trademark
+  unit: unit
+covered_commodities: [钨, 锌粉]
+commodity_map:
+  # 钨粉源站 83 万元/吨，与库里 1# 钨 971 元/千克量级一致，作为钨的现货补充。
+  钨: ["钨粉"]
+  锌粉: ["锌粉(500目)", "锌粉(325目)"]

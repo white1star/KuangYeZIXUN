@@ -46,6 +46,9 @@ urls:
   - {url: "https://www.100ppi.com/mprice/plist-1-9707-1.html", commodity: "铝土矿"}
   - {url: "https://www.100ppi.com/mprice/plist-1-12401-1.html", commodity: "萤石粉"}
   - {url: "https://www.100ppi.com/mprice/plist-1-17885-1.html", commodity: "萤石精矿"}
+  - {url: "https://www.100ppi.com/mprice/plist-1-248-1.html", commodity: "硼砂"}
+  - {url: "https://www.100ppi.com/mprice/plist-1-1275-1.html", commodity: "碳酸锂"}
+  - {url: "https://www.100ppi.com/mprice/plist-1-4416-1.html", commodity: "硫酸锰"}
 price_type: 现货
 # 部分品类（黄磷等）不是每日报价，给 3 天缓冲
 stale_days: 3
@@ -57,4 +60,4 @@ table:
   cell: "td"
   # 品名/规格/产地属性/价格/价格类型/地区/报价企业/报价日期
   columns: {name: 0, spec: 1, origin: 2, price: 3, basis: 4, market: 5, date: 7}
-covered_commodities: [铁矿石, 钴, 金属硅, 焦炭, 萤石, 石英砂, 硅藻土, 硅铁, 生石灰, 高岭土, 焦煤, 无烟煤, 锗, 金属镨, 金属钕, 金属镝, 镨钕合金, 镝铁合金, 碳化钨粉, 黄磷, 电解锰, 硅粉, 氢氧化锂, 碳酸钾, 二氧化锰, 锰硅, 硅灰石, 金刚砂, 铋, 铟, 滑石, 铝土矿, 萤石粉, 萤石精矿]
+covered_commodities: [铁矿石, 钴, 金属硅, 焦炭, 萤石, 石英砂, 硅藻土, 硅铁, 生石灰, 高岭土, 焦煤, 无烟煤, 锗, 金属镨, 金属钕, 金属镝, 镨钕合金, 镝铁合金, 碳化钨粉, 黄磷, 电解锰, 硅粉, 氢氧化锂, 碳酸钾, 二氧化锰, 锰硅, 硅灰石, 金刚砂, 铋, 铟, 滑石, 铝土矿, 萤石粉, 萤石精矿, 硼砂, 碳酸锂, 硫酸锰]

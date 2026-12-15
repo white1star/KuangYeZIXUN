@@ -392,6 +392,12 @@ def parse_ore_daily(text, cfg):
     return ore_daily.parse(text, cfg)
 
 
+def parse_club_daily(text, cfg):
+    from crawler import club_daily
+    return club_daily.parse(text, cfg)
+
+
 PARSERS["table"] = parse_table
 PARSERS["regex"] = parse_regex
 PARSERS["ore_daily"] = parse_ore_daily
+PARSERS["club_daily"] = parse_club_daily
