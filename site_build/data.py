@@ -9,6 +9,79 @@ SUMMARY_CHARS = 60
 SERIES_DAYS = 90
 LIST_DAYS = 7
 
+PROVINCE_NAMES = (
+    "内蒙古", "黑龙江", "北京", "天津", "上海", "重庆", "河北", "山西", "辽宁", "吉林",
+    "江苏", "浙江", "安徽", "福建", "江西", "山东", "河南", "湖北", "湖南", "广东",
+    "广西", "海南", "四川", "贵州", "云南", "西藏", "陕西", "甘肃", "青海", "宁夏", "新疆",
+)
+
+# 标题关键词补全矿种标签：只在原文未带任何矿种标签时兜底，保守匹配避免误标
+MINERAL_HINTS = (
+    ("煤炭", ("煤炭", "煤矿", "煤业", "煤价", "选煤", "洗煤", "焦煤", "动力煤", "无烟煤",
+              "煤层气", "煤化工", "煤田", "原煤", "电煤")),
+    ("铁矿石", ("铁矿石", "铁矿", "铁精粉", "铁精矿")),
+    ("铜", ("铜矿", "铜价", "铜业", "铜精矿", "电解铜", "精炼铜", "铜加工", "铜箔", "铜材",
+            "铜冶炼", "铜产业", "铜金属", "废铜")),
+    ("金", ("黄金", "金矿", "金价", "黄金矿", "金精矿")),
+    ("铝", ("铝土矿", "电解铝", "氧化铝", "铝价", "铝业", "铝锭", "铝加工")),
+    ("锂", ("锂矿", "碳酸锂", "氢氧化锂", "锂电", "锂盐", "锂辉石", "盐湖提锂", "磷酸铁锂")),
+    ("稀土", ("稀土",)),
+    ("萤石", ("萤石", "氟石")),
+    ("磷矿", ("磷矿", "磷化工", "黄磷")),
+    ("铅锌", ("铅锌", "铅精矿", "锌精矿", "锌价", "铅价", "锌业", "铅业", "锌矿", "铅矿")),
+    ("钨", ("钨矿", "钨精矿", "钨价", "钨业", "钨丝")),
+    ("锡", ("锡矿", "锡价", "锡业", "锡精矿", "精锡")),
+    ("钼", ("钼矿", "钼价", "钼精矿", "钼业")),
+    ("锑", ("锑矿", "锑价", "锑业")),
+    ("锰", ("锰矿", "锰价", "锰业", "电解锰")),
+    ("镍", ("镍矿", "镍价", "镍业", "电解镍")),
+    ("钴", ("钴矿", "钴价", "钴业")),
+    ("银", ("白银", "银矿", "银价", "白银矿")),
+    ("钾", ("钾盐", "钾肥", "氯化钾")),
+    ("石墨", ("石墨",)),
+    ("钛", ("钛矿", "钛白粉", "海绵钛")),
+    ("镁", ("镁矿", "镁价", "镁业")),
+    ("石英砂", ("石英砂", "石英石", "高纯石英")),
+    ("石灰石", ("石灰石", "石灰岩")),
+    ("砂石", ("砂石", "机制砂", "建筑用砂", "建筑石料")),
+    ("重晶石", ("重晶石",)),
+    ("石膏", ("石膏",)),
+    ("滑石", ("滑石",)),
+    ("云母", ("云母",)),
+)
+
+POLICY_TABS = ("全部", "新矿出让", "安全", "政策文件", "行业动态", "综合")
+
+
+def derive_region(title: str, source_name: str) -> str:
+    """从机关名称（优先）或标题补全省级地区，用于筛选。"""
+    for text in (source_name or "", title or ""):
+        for name in PROVINCE_NAMES:
+            if name in text:
+                return name
+        if "唐山" in text:
+            return "唐山"
+    return ""
+
+
+def derive_minerals(title: str) -> list:
+    title = title or ""
+    return [name for name, words in MINERAL_HINTS if any(w in title for w in words)]
+
+
+def policy_category(a: dict) -> str:
+    """政策台账互斥大类（与前端 policyCat 保持一致）。"""
+    types = set(a.get("types") or [])
+    if "新矿" in types:
+        return "新矿出让"
+    if "安全" in types:
+        return "安全"
+    if "政策" in types:
+        return "政策文件"
+    if types & {"市场", "企业", "技术", "价格"}:
+        return "行业动态"
+    return "综合"
+
 
 def _decode(value, fallback):
     if not value:
@@ -31,15 +104,24 @@ def load_articles(conn) -> list:
     items = []
     for row in rows:
         published = (row["published_at"] or "").strip() or (row["fetched_at"] or "")[:16]
+        minerals = _decode(row["minerals"], [])
+        regions = _decode(row["regions"], [])
+        source_name = row["source_name"] or ""
+        if not minerals:
+            minerals = derive_minerals(row["title"])
+        if not regions:
+            region = derive_region(row["title"], source_name)
+            if region:
+                regions = [region]
         items.append({
             "title": row["title"],
             "url": row["url"],
             "published_at": published,
             "summary": (row["summary"] or "").strip(),
-            "source_name": row["source_name"] or "",
+            "source_name": source_name,
             "board": row["board"],
-            "minerals": _decode(row["minerals"], []),
-            "regions": _decode(row["regions"], []),
+            "minerals": minerals,
+            "regions": regions,
             "types": _decode(row["types"], []),
             "member_count": int(row["member_count"] or 1),
         })

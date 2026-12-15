@@ -73,6 +73,21 @@ def _fmt_size(size) -> str:
     return f"{num:.1f} MB"
 
 
+def _short_date(value) -> str:
+    text = (value or "")[:10]
+    if len(text) >= 10 and text[4] == "-" and text[7] == "-":
+        return text[5:]
+    return (value or "")[5:10] or (value or "")
+
+
+def _weekday(value) -> str:
+    try:
+        day = datetime.strptime((value or "")[:10], "%Y-%m-%d")
+    except ValueError:
+        return ""
+    return "周" + "一二三四五六日"[day.weekday()]
+
+
 def _write(path: Path, text: str) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8", newline="\n")
@@ -121,8 +136,21 @@ def build(db_path=None, out_dir=None, vendor_path=None, feedback_email=None) -> 
     env.filters["num"] = _fmt_num
     env.filters["pct"] = _fmt_pct
     env.filters["hhmm"] = lambda v: (v or "")[11:16]
+    env.filters["mmdd"] = _short_date
+    env.filters["weekday"] = _weekday
     news_articles = [a for a in articles if a["board"] == "news"]
     policy_articles = [a for a in articles if a["board"] == "policy"]
+    today_text = datetime.now().strftime("%Y-%m-%d")
+    news_tab_counts = {}
+    for tab, types in NEWS_TABS.items():
+        if not types:
+            news_tab_counts[tab] = len(news_articles)
+        else:
+            news_tab_counts[tab] = sum(1 for a in news_articles if any(t in a["types"] for t in types))
+    policy_tab_counts = {tab: 0 for tab in data.POLICY_TABS}
+    policy_tab_counts["全部"] = len(policy_articles)
+    for a in policy_articles:
+        policy_tab_counts[data.policy_category(a)] = policy_tab_counts.get(data.policy_category(a), 0) + 1
     hot_payload = hot_result["payload"]
     base = {
         "build_time": build_time,
@@ -138,10 +166,15 @@ def build(db_path=None, out_dir=None, vendor_path=None, feedback_email=None) -> 
             **{**base, **hot_payload, "page": "hot"}),
         "news.html": env.get_template("news.html").render(
             **base, page="news", articles=news_articles[:NEWS_INITIAL],
-            tabs=list(NEWS_TABS.keys())),
+            tabs=list(NEWS_TABS.keys()), tab_counts=news_tab_counts,
+            total_count=len(news_articles),
+            today_count=sum(1 for a in news_articles if a["published_at"][:10] == today_text)),
         "policy.html": env.get_template("policy.html").render(
             **base, page="policy", articles=policy_articles[:POLICY_INITIAL],
-            sources=policy_meta["sources"], regions=policy_meta["regions"]),
+            sources=policy_meta["sources"], regions=policy_meta["regions"],
+            tabs=list(data.POLICY_TABS), tab_counts=policy_tab_counts,
+            total_count=len(policy_articles),
+            today_count=sum(1 for a in policy_articles if a["published_at"][:10] == today_text)),
         "prices.html": env.get_template("prices.html").render(
             **base, page="prices", prices=prices["latest"],
             commodities=prices["commodities"],

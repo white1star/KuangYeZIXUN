@@ -1,13 +1,19 @@
 {% macro entry(a) %}
 <article class="entry">
-  <a class="entry-title" href="{{ a.url }}" target="_blank" rel="noopener">{{ a.title }}</a>
-  {% if a.member_count and a.member_count > 1 %}<span class="repost">另有 {{ a.member_count - 1 }} 家转载</span>{% endif %}
-  {% if a.summary %}<p class="entry-summary">{{ a.summary }}</p>{% endif %}
-  <div class="entry-meta">
-    <span>{{ a.source_name }}</span>
-    <span>{{ a.published_at }}</span>
-    {% for m in a.minerals %}<span class="chip chip-mineral">{{ m }}</span>{% endfor %}
-    {% for t in a.types %}<span class="chip chip-type-{{ t }}">{{ t }}</span>{% endfor %}
+  <div class="entry-date">
+    <b>{{ a.published_at|mmdd }}</b>
+    <span>{{ a.published_at|weekday }}</span>
+  </div>
+  <div class="entry-body">
+    <a class="entry-title" href="{{ a.url }}" target="_blank" rel="noopener">{{ a.title }}</a>
+    {% if a.summary %}<p class="entry-summary">{{ a.summary }}</p>{% endif %}
+    <div class="entry-meta">
+      <span class="entry-source">{{ a.source_name }}</span>
+      {% if a.member_count and a.member_count > 1 %}<span class="repost">另有 {{ a.member_count - 1 }} 家转载</span>{% endif %}
+      {% for m in a.minerals %}<span class="chip chip-mineral">{{ m }}</span>{% endfor %}
+      {% for r in a.regions %}<span class="chip chip-region">{{ r }}</span>{% endfor %}
+      {% for t in a.types %}<span class="chip chip-type-{{ t }}">{{ t }}</span>{% endfor %}
+    </div>
   </div>
 </article>
 {% endmacro %}

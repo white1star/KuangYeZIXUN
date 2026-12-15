@@ -2,17 +2,67 @@
 {% import "_macros.html" as ui %}
 {% block title %}新闻资讯 · 矿业资讯站{% endblock %}
 {% block content %}
-<section class="page-body">
+<section class="page-body reader-page">
   <div class="container">
-    <h1 class="page-title">新闻资讯</h1>
-    <p class="page-sub">每日矿业行业动态与市场快讯</p>
-    <div class="pills" id="news-pills">
-      {% for t in tabs %}<button class="pill {{ 'active' if loop.first else '' }}" type="button" data-type="{{ t }}">{{ t }}</button>{% endfor %}
+    <header class="reader-head">
+      <div>
+        <h1 class="page-title">新闻资讯</h1>
+        <p class="page-sub">每日矿业行业动态与市场快讯</p>
+      </div>
+      <div class="reader-head-stats" aria-label="数据概览">
+        <span class="rstat">今日发布 <b>{{ today_count|num }}</b> 条</span>
+        <span class="rstat">累计 <b>{{ total_count|num }}</b> 条</span>
+      </div>
+    </header>
+
+    <section class="card reader-tools" aria-label="新闻检索与筛选">
+      <div class="reader-search-row">
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line>
+          </svg>
+          <input id="nq" type="search" autocomplete="off" spellcheck="false"
+                 placeholder="搜索新闻标题、来源或关键词，如：铜价、内蒙古、智能矿山" aria-label="搜索新闻">
+          <button class="search-clear" type="button" aria-label="清除搜索" hidden>×</button>
+        </div>
+        <div class="reader-selects">
+          <select id="f-time" class="reader-select" aria-label="时间范围">
+            <option value="">全部时间</option>
+            <option value="1">今天</option>
+            <option value="3">近 3 天</option>
+            <option value="7">近 7 天</option>
+            <option value="30">近 30 天</option>
+          </select>
+          <select id="f-source" class="reader-select" aria-label="来源">
+            <option value="">全部来源</option>
+          </select>
+        </div>
+      </div>
+      <div class="reader-facet-row">
+        <div class="pills reader-pills" id="news-pills">
+          {% for t in tabs %}<button class="pill{{ ' active' if loop.first else '' }}" type="button" data-type="{{ t }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ t }}<span class="pill-count">{{ tab_counts.get(t, 0)|num }}</span></button>{% endfor %}
+        </div>
+        <div class="reader-selects reader-selects-sub">
+          <select id="f-mineral" class="reader-select" aria-label="矿种">
+            <option value="">全部矿种</option>
+          </select>
+          <select id="f-region" class="reader-select" aria-label="地区">
+            <option value="">全部地区</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <div class="reader-bar">
+      <span class="reader-count" id="result-count">共 {{ total_count|num }} 条 · 按发布时间倒序</span>
+      <button class="reader-reset" id="reader-reset" type="button" hidden>重置筛选</button>
     </div>
-    <div class="card feed-card" id="feed">
+
+    <div class="card feed-card reader-feed" id="feed">
       {% for a in articles %}{{ ui.entry(a) }}{% endfor %}
     </div>
-    <p class="empty" id="feed-empty" hidden>没有找到相关新闻，试试其他分类</p>
+    <p class="empty" id="feed-empty" hidden>没有找到匹配的新闻，换个关键词或重置筛选试试</p>
   </div>
 </section>
 {% endblock %}
@@ -20,46 +70,24 @@
 <script src="app.js"></script>
 <script>
 (function () {
-  var TYPES = {"新矿山": ["新矿"], "市场": ["价格", "市场"], "技术": ["技术"], "企业": ["企业"], "安全": ["安全"]};
-  var feedEl = document.getElementById('feed');
-  var emptyEl = document.getElementById('feed-empty');
-  var pills = document.getElementById('news-pills');
-  var feed = new App.Feed(feedEl, 80);
-  var all = [];
-  var tab = '全部';
-
-  function filtered(name) {
-    if (name === '全部') {
-      return all.filter(function (a) { return a.board === 'news'; });
-    }
-    var types = TYPES[name] || [];
-    return all.filter(function (a) {
-      var hit = (a.types || []).some(function (t) { return types.indexOf(t) >= 0; });
-      if (!hit) return false;
-      return name === '新矿山' || a.board === 'news';
-    });
-  }
-
-  function render() {
-    var items = filtered(tab);
-    feedEl.hidden = items.length === 0;
-    emptyEl.hidden = items.length > 0;
-    feed.set(items);
-  }
-
-  pills.addEventListener('click', function (event) {
-    var btn = event.target.closest('.pill');
-    if (!btn) return;
-    tab = btn.getAttribute('data-type');
-    Array.prototype.forEach.call(pills.querySelectorAll('.pill'), function (p) {
-      p.classList.toggle('active', p === btn);
-    });
-    render();
-  });
-
   App.loadJSON('search.json').then(function (payload) {
-    all = payload.items || [];
-    render();
+    var all = (payload.items || []).filter(function (a) { return a.board === 'news'; });
+    var TYPES = {'新矿山': ['新矿'], '市场': ['价格', '市场'], '技术': ['技术'], '企业': ['企业'], '安全': ['安全']};
+    var reader = new App.Reader({
+      board: 'news',
+      items: all,
+      queryId: 'nq',
+      chunk: 60,
+      tabMatch: function (a, tab) {
+        if (tab === '全部') return true;
+        var types = TYPES[tab] || [];
+        return (a.types || []).some(function (t) { return types.indexOf(t) >= 0; });
+      }
+    });
+    reader.init();
+  }).catch(function () {
+    var empty = document.getElementById('feed-empty');
+    if (empty) empty.hidden = false;
   });
 })();
 </script>
